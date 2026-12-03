@@ -577,3 +577,12 @@ details.card > summary { cursor: pointer; }
 .chip[class*="mode-"][aria-pressed="true"] { border-color: var(--mc); background: color-mix(in srgb, var(--mc) 14%, var(--paper)); color: var(--ink); }
 .tag.mode { color: var(--mc); background: color-mix(in srgb, var(--mc) 10%, transparent); }
 @media (max-width: 640px) { .chipgroup { border-right: 0; padding-right: 0; } }
+
+/* ---------- posted recently + day groups */
+.chips.posted { margin-top: 6px; align-items: center; }
+.chiplabel { font-size: 12px; font-weight: 600; color: var(--ink-3); margin-right: 2px; }
+.chip.fresh b { font-weight: 600; opacity: .7; margin-left: 2px; }
+.chip.fresh[aria-pressed="true"] { border-color: #C2410C; background: color-mix(in srgb, #C2410C 12%, var(--paper)); color: var(--ink); }
+.dayhead { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; padding: 6px 16px; font-size: 12px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); background: var(--mist); border-bottom: 1px solid var(--line); }
+.dayhead span { font-weight: 600; color: var(--ink-3); }

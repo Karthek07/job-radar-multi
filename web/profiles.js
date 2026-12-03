@@ -5,7 +5,7 @@
 //   shared/applied_index.json   written by the engine: the same, plus everything found in each profile's tracker
 import { html, useState, useMemo, useEffect } from "./vendor/preact-htm.js";
 import gh from "./backend.js";
-import { PIPE, LABEL, clone, lines, Ring, age, store, restore, workMode, WORK_MODES, MODE_LABEL } from "./ui.js";
+import { PIPE, LABEL, clone, lines, Ring, age, store, restore, workMode, WORK_MODES, MODE_LABEL, postedAt, POSTED, postedWithin, dayLabel } from "./ui.js";
 
 // ------------------------------------------------------------------ company names (same rules as engine/profiles.py)
 
@@ -191,6 +191,8 @@ export function AllJobs({ cfg, entries, exclusive, names, onOpen, refreshKey }) 
   const [fresh, setFresh] = useState(false);
   const [modes, setModes] = useState(restore("jr.modes", []).filter((m) => MODE_LABEL[m]));
   useEffect(() => store("jr.modes", modes), [modes]);
+  const [posted, setPosted] = useState(restore("jr.posted", ""));
+  useEffect(() => store("jr.posted", posted), [posted]);
   useEffect(() => store("jr.all.off", off), [off]);
   useEffect(() => store("jr.all.tab", tab), [tab]);
   useEffect(() => {
@@ -226,7 +228,10 @@ export function AllJobs({ cfg, entries, exclusive, names, onOpen, refreshKey }) 
   const byMode = { remote: 0, hybrid: 0, onsite: 0 };
   for (const r of list) byMode[workMode(r.j)]++;
   if (modes.length) list = list.filter((r) => modes.includes(workMode(r.j)));
-  list.sort((a, b) => b.j.score - a.j.score);
+  const byPosted = Object.fromEntries(POSTED.map(([k]) => [k, list.filter((r) => postedWithin(r.j, k)).length]));
+  if (posted) list = list.filter((r) => postedWithin(r.j, posted));
+  const byDay = !!posted && tab !== "applied";
+  list.sort((a, b) => (!byDay || dayLabel(a.j) === dayLabel(b.j) ? b.j.score - a.j.score : postedAt(b.j) - postedAt(a.j)));
   const toggle = (pid) => setOff(off.includes(pid) ? off.filter((x) => x !== pid) : [...off, pid]);
 
   return html`<section class="page allview" aria-label="Jobs from all profiles">
@@ -240,10 +245,13 @@ export function AllJobs({ cfg, entries, exclusive, names, onOpen, refreshKey }) 
       <button class="chip" aria-pressed=${fresh} onClick=${() => setFresh(!fresh)}>New companies only</button></div>
     <div class="chips"><span class="chipgroup" role="group" aria-label="Work arrangement">${WORK_MODES.map(([m, l]) => html`<button class=${"chip mode-" + m}
       aria-pressed=${modes.includes(m)} onClick=${() => setModes(modes.includes(m) ? modes.filter((x) => x !== m) : [...modes, m])}>${l} <b>${data ? byMode[m] : "…"}</b></button>`)}</span></div>
+    <div class="chips posted" role="group" aria-label="Posted"><span class="chiplabel">Posted</span>
+      ${POSTED.map(([k, l]) => html`<button class="chip fresh" aria-pressed=${posted === k} onClick=${() => setPosted(posted === k ? "" : k)}>${l} <b>${data ? byPosted[k] : "…"}</b></button>`)}</div>
     <div class="tabs" role="tablist">${[["inbox", "Inbox"], ["saved", "Saved"], ["applied", "Applied"]].map(([k, l]) =>
       html`<button role="tab" aria-selected=${tab === k} onClick=${() => setTab(k)}>${l}</button>`)}</div>
     <div class="joblist">${!data ? null : list.length === 0 ? html`<div class="empty">Nothing here with these filters.</div>` :
-      list.map((r) => html`<button class="jobrow pcolored" style=${`--pc:${colorOf(cfg, r.pid)}`} onClick=${() => onOpen(r.pid, r.j.id)}>
+      list.map((r, i) => html`${byDay && (i === 0 || dayLabel(list[i - 1].j) !== dayLabel(r.j)) ? html`<div class="dayhead">
+        ${dayLabel(r.j)} <span>${list.filter((x) => dayLabel(x.j) === dayLabel(r.j)).length}</span></div>` : null}<button class="jobrow pcolored" style=${`--pc:${colorOf(cfg, r.pid)}`} onClick=${() => onOpen(r.pid, r.j.id)}>
         <${Ring} score=${r.j.score} />
         <div>
           <div class="t">${r.j.title}</div>

@@ -63,6 +63,22 @@ data class Job(
 
     fun ageHours(): Long = parse(posted)?.let { Duration.between(it, OffsetDateTime.now()).toHours() } ?: Long.MAX_VALUE
 
+    /** Calendar days since posting on this phone (0 = today). A bare date (midnight UTC, as most boards send) is that local day. */
+    fun daysAgo(): Long {
+        val t = parse(posted) ?: return 999
+        val day = if (t.toLocalTime() == java.time.LocalTime.MIDNIGHT && t.offset == java.time.ZoneOffset.UTC) t.toLocalDate()
+        else t.atZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDate()
+        return java.time.temporal.ChronoUnit.DAYS.between(day, java.time.LocalDate.now()).coerceAtLeast(0)
+    }
+
+    /** "24h" = last 24 hours or today, "2d" = today or yesterday, "7d" = the last week. */
+    fun postedWithin(key: String): Boolean = when (key) {
+        "24h" -> ageHours() < 24 || daysAgo() == 0L
+        "2d" -> ageHours() < 48 || daysAgo() <= 1
+        "7d" -> daysAgo() <= 6
+        else -> true
+    }
+
     private fun parse(s: String): OffsetDateTime? = try {
         if (s.isBlank()) null else OffsetDateTime.parse(s)
     } catch (e: Exception) {

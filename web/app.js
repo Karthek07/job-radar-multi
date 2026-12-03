@@ -2,7 +2,7 @@ import { html, render, useState, useEffect, useMemo, useRef, useCallback } from 
 import gh from "./backend.js";
 import { resumePdf, fileName } from "./pdf.js";
 import { BOARD_GROUPS } from "./boards.js";
-import { PIPE, LABEL, scoreColor, clone, lines, commas, age, ageHours, store, restore, copy, Ring, ago, nextRun, clock, RadarPulse, safeUrl , workMode, WORK_MODES, MODE_LABEL } from "./ui.js";
+import { PIPE, LABEL, scoreColor, clone, lines, commas, age, ageHours, store, restore, copy, Ring, ago, nextRun, clock, RadarPulse, safeUrl , workMode, WORK_MODES, MODE_LABEL, postedAt, POSTED, postedWithin, dayLabel } from "./ui.js";
 import { Landing } from "./landing.js";
 import { Home, Tracker, Documents, Insights, PlanPage, AdminPage } from "./pages.js";
 import { Coverage, UsagePage } from "./dash.js";
@@ -416,6 +416,9 @@ function JobList({ jobs, statuses, sel, setSel, counts, onAdd, file, loading, re
   // work arrangement: any of remote / hybrid / onsite; none picked = all
   const [modes, setModes] = useState(restore("jr.modes", []).filter((m) => MODE_LABEL[m]));
   useEffect(() => store("jr.modes", modes), [modes]);
+  // posted recently: "" (any time) | 24h | 2d | 7d
+  const [posted, setPosted] = useState(restore("jr.posted", ""));
+  useEffect(() => store("jr.posted", posted), [posted]);
   const toggleMode = (m) => setModes(modes.includes(m) ? modes.filter((x) => x !== m) : [...modes, m]);
   useEffect(() => store("jr.tab", tab), [tab]);
   useEffect(() => store("jr.filters", f), [f]);
@@ -435,8 +438,13 @@ function JobList({ jobs, statuses, sel, setSel, counts, onAdd, file, loading, re
   const byMode = { remote: 0, hybrid: 0, onsite: 0 };
   for (const j of list) byMode[workMode(j)]++;
   if (modes.length) list = list.filter((j) => modes.includes(workMode(j)));
+  const byPosted = Object.fromEntries(POSTED.map(([k]) => [k, list.filter((j) => postedWithin(j, k)).length]));
+  if (posted) list = list.filter((j) => postedWithin(j, posted));
+  // newest first, or a "posted" window picked: one group per day, best match first inside each day
+  const byDay = tab !== "applied" && (f.newest || posted);
   list = tab === "applied" ? list.sort((a, b) => (statuses[b.id]?.at || 0) - (statuses[a.id]?.at || 0))
-    : f.newest ? list.sort((a, b) => ageHours(a) - ageHours(b)) : list.sort((a, b) => (b.manual - a.manual) || b.score - a.score);
+    : byDay ? list.sort((a, b) => (dayLabel(a) === dayLabel(b) ? b.score - a.score : postedAt(b) - postedAt(a)))
+      : list.sort((a, b) => (b.manual - a.manual) || b.score - a.score);
   const toggle = (k) => setF({ ...f, [k]: !f[k] });
   const newIds = new Set(jobs.filter((j) => j.first_seen === file?.updated).map((j) => j.id));
 
@@ -456,7 +464,11 @@ function JobList({ jobs, statuses, sel, setSel, counts, onAdd, file, loading, re
           aria-pressed=${modes.includes(m)} onClick=${() => toggleMode(m)}>${l} <b>${byMode[m]}</b></button>`)}</span>
         <button class="chip" aria-pressed=${f.ready} onClick=${() => toggle("ready")}>Resume ready</button>
         <button class="chip" aria-pressed=${!!f.fresh} onClick=${() => toggle("fresh")} title="Hide jobs at companies you've applied to before">New companies only</button>
-        <button class="chip" aria-pressed=${f.newest} onClick=${() => toggle("newest")}>${f.newest ? "Newest first" : "Best match first"}</button>
+        <button class="chip" aria-pressed=${f.newest} onClick=${() => toggle("newest")}>${f.newest ? "Newest first, by day" : "Best match first"}</button>
+      </div>
+      <div class="chips posted" role="group" aria-label="Posted">
+        <span class="chiplabel">Posted</span>
+        ${POSTED.map(([k, l]) => html`<button class="chip fresh" aria-pressed=${posted === k} onClick=${() => setPosted(posted === k ? "" : k)}>${l} <b>${byPosted[k]}</b></button>`)}
       </div>
     </div>
     <div class="tabs" role="tablist">
@@ -469,7 +481,8 @@ function JobList({ jobs, statuses, sel, setSel, counts, onAdd, file, loading, re
     ${tab === "applied" ? html`<${Stats} statuses=${statuses} />` : null}
     <div class="joblist">
       ${list.length === 0 ? html`<div class="empty">${jobs.length === 0 ? "No jobs yet. Your first search takes 10–15 minutes after your resume is read; tap Refresh then. You can also start one from Settings → Run a search now." : tab === "applied" ? "Jobs you apply to show up here so you can track interviews and offers." : "Nothing matches these filters."}</div>` :
-        list.map((j) => html`<button class="jobrow" aria-current=${sel === j.id ? "true" : null} onClick=${() => setSel(j.id)}>
+        list.map((j, i) => html`${byDay && (i === 0 || dayLabel(list[i - 1]) !== dayLabel(j)) ? html`<div class="dayhead">
+            ${dayLabel(j)} <span>${list.filter((x) => dayLabel(x) === dayLabel(j)).length}</span></div>` : null}<button class="jobrow" aria-current=${sel === j.id ? "true" : null} onClick=${() => setSel(j.id)}>
           <${Ring} score=${j.score} />
           <div>
             <div class="t">${j.title}</div>

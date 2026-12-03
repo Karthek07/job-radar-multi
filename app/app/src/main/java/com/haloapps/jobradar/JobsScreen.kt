@@ -80,6 +80,8 @@ fun JobsScreen(vm: MainVM, modifier: Modifier, onOpen: (String) -> Unit, onAdd: 
     var mRemote by rememberSaveable { mutableStateOf(false) }
     var mHybrid by rememberSaveable { mutableStateOf(false) }
     var mOnsite by rememberSaveable { mutableStateOf(false) }
+    // posted recently: "" (any time), "24h", "2d" or "7d"
+    var postedWin by rememberSaveable { mutableStateOf("") }
     var ready by rememberSaveable { mutableStateOf(false) }
     var newest by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -120,9 +122,11 @@ fun JobsScreen(vm: MainVM, modifier: Modifier, onOpen: (String) -> Unit, onAdd: 
     val byMode = list.groupingBy { it.workMode }.eachCount()
     val picked = buildSet { if (mRemote) add("remote"); if (mHybrid) add("hybrid"); if (mOnsite) add("onsite") }
     if (picked.isNotEmpty()) list = list.filter { it.workMode in picked }
+    val byPosted = listOf("24h", "2d", "7d").associateWith { k -> list.count { it.postedWithin(k) } }
+    if (postedWin.isNotEmpty()) list = list.filter { it.postedWithin(postedWin) }
     list = when {
         tab == 2 -> list.sortedByDescending { st[it.id]?.at ?: 0L }
-        newest -> list.sortedBy { it.ageHours() }
+        newest || postedWin.isNotEmpty() -> list.sortedWith(compareBy<Job> { it.daysAgo() }.thenByDescending { it.score })
         else -> list.sortedWith(compareByDescending<Job> { it.manual }.thenByDescending { it.score })
     }
 
@@ -173,6 +177,13 @@ fun JobsScreen(vm: MainVM, modifier: Modifier, onOpen: (String) -> Unit, onAdd: 
                 FilterChip(selected = freshOnly, onClick = { freshOnly = !freshOnly }, label = { Text("New companies only") })
                 FilterChip(selected = newest, onClick = { newest = !newest }, label = { Text(if (newest) "Newest first" else "Best match first") })
             }
+            if (tab != 2) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Posted", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                listOf("24h" to "Last 24 hours", "2d" to "Last 2 days", "7d" to "Last 7 days").forEach { (k, l) ->
+                    FilterChip(selected = postedWin == k, onClick = { postedWin = if (postedWin == k) "" else k }, label = { Text("$l ${byPosted[k] ?: 0}") })
+                }
+            }
             val nHidden = everything.count { it.id in hidden && s(it) == null }
             if (vm.exclusive && nHidden > 0) Row(
                 Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).padding(start = 16.dp, end = 4.dp),
@@ -200,12 +211,24 @@ fun JobsScreen(vm: MainVM, modifier: Modifier, onOpen: (String) -> Unit, onAdd: 
             } else {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(list, key = { it.id }) { job ->
-                        JobCard(job, st[job.id], appliedTo[job.id].orEmpty(),
-                            otherProfile = if (job.id in hidden) vm.profiles.name(vm.ownerOf(job, applied)) else null,
-                            onOpen = { onOpen(job.id) },
-                            onSave = { vm.toggle(job.id, Status.SAVED) },
-                            onHide = { vm.setStatus(job.id, if (s(job) == null) Status.HIDDEN else null) })
+                    val byDay = tab != 2 && (newest || postedWin.isNotEmpty())
+                    val groups = if (byDay) list.groupBy { it.daysAgo() } else mapOf(-1L to list)
+                    groups.forEach { (days, jobsOfDay) ->
+                        if (byDay) item(key = "day-$days") {
+                            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                                Text(when (days) { 0L -> "TODAY"; 1L -> "YESTERDAY"; 999L -> "DATE NOT GIVEN"
+                                    else -> java.time.LocalDate.now().minusDays(days).format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d")).uppercase() },
+                                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Text("${jobsOfDay.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        items(jobsOfDay, key = { it.id }) { job ->
+                            JobCard(job, st[job.id], appliedTo[job.id].orEmpty(),
+                                otherProfile = if (job.id in hidden) vm.profiles.name(vm.ownerOf(job, applied)) else null,
+                                onOpen = { onOpen(job.id) },
+                                onSave = { vm.toggle(job.id, Status.SAVED) },
+                                onHide = { vm.setStatus(job.id, if (s(job) == null) Status.HIDDEN else null) })
+                        }
                     }
                 }
             }

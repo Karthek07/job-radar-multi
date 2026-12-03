@@ -538,7 +538,7 @@ def jsearch(cfg, report, state):
            [(f"{key_queries(cfg, 1)[0] if key_queries(cfg, 1) else 'jobs'} remote", country)]
     for q, country in plan[: min(cfg.get("jsearch_per_day", 6), left)]:
         state["jsearch_calls"] = state.get("jsearch_calls", 0) + 1
-        params = {"query": q, "country": country, "date_posted": "week"}
+        params = {"query": q, "country": country, "date_posted": cfg.get("jsearch_date_posted", "3days")}  # fresh jobs first
         hdr = {"X-RapidAPI-Key": key, "X-RapidAPI-Host": "jsearch.p.rapidapi.com"}
         r = get("https://jsearch.p.rapidapi.com/search-v2", params=params, headers=hdr, timeout=60, retries=1)
         if r is not None and r.status_code == 404:  # older plans still answer on /search

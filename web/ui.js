@@ -9,13 +9,48 @@ export const clone = (o) => JSON.parse(JSON.stringify(o));
 export const lines = (s) => (s || "").split("\n").map((x) => x.replace(/^\s*[•\-*]\s*/, "").trim()).filter(Boolean);
 export const commas = (s) => (s || "").split(/,(?![^(]*\))|\n/).map((x) => x.trim()).filter(Boolean);
 
+/** When a job was posted, in ms. A bare date ("2026-12-02", or midnight UTC, as most job boards send) is that day
+ * in your own time zone, so a job posted "Dec 2" never shows up as Dec 1 in Toronto. */
+export function postedAt(job, field = "posted") {
+  const v = String(job[field] || "");
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T00:00(?::00(?:\.0+)?)?(?:Z|[+-]00:?00)?)?$/.exec(v);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3]).getTime();
+  return Date.parse(v) || 0;
+}
+
 export function age(job) {
-  const t = Date.parse(job.posted || job.first_seen || "");
+  const t = postedAt(job) || postedAt(job, "first_seen");
   if (!t) return "";
   const h = (Date.now() - t) / 36e5;
   return h < 1 ? "now" : h < 24 ? `${Math.floor(h)}h` : `${Math.floor(h / 24)}d`;
 }
-export const ageHours = (job) => { const t = Date.parse(job.posted || ""); return t ? (Date.now() - t) / 36e5 : 1e9; };
+export const ageHours = (job) => { const t = postedAt(job); return t ? (Date.now() - t) / 36e5 : 1e9; };
+
+/** Calendar days since posting in your time zone: 0 = today, 1 = yesterday... (999 when unknown). */
+export function daysAgo(job, now = new Date()) {
+  const t = postedAt(job);
+  if (!t) return 999;
+  const d = new Date(t);
+  const a = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const b = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return Math.max(0, Math.round((a - b) / 864e5));
+}
+
+/** "Posted" choices: within the last 24 hours (or today), today or yesterday, the last 7 days. */
+export const POSTED = [["24h", "Last 24 hours"], ["2d", "Last 2 days"], ["7d", "Last 7 days"]];
+export function postedWithin(job, key) {
+  const h = ageHours(job), d = daysAgo(job);
+  return key === "24h" ? h < 24 || d === 0 : key === "2d" ? h < 48 || d <= 1 : key === "7d" ? d <= 6 : true;
+}
+
+/** Heading for a day group: Today, Yesterday, Mon, Dec 1. */
+export function dayLabel(job) {
+  const d = daysAgo(job);
+  if (d === 999) return "Date not given";
+  if (d === 0) return "Today";
+  if (d === 1) return "Yesterday";
+  return new Date(postedAt(job)).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+}
 
 export function store(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch {} }
 export function restore(key, d) { try { return JSON.parse(localStorage.getItem(key) || "null") ?? d; } catch { return d; } }
