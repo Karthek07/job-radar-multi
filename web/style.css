@@ -567,3 +567,13 @@ details.card > summary { cursor: pointer; }
 .allview .joblist { border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); margin-top: 6px; }
 .tag.closed { background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad); font-weight: 600; }
 .closed-note { color: var(--bad); }
+
+/* ---------- remote / hybrid / on-site */
+.chipgroup { display: inline-flex; flex-wrap: wrap; gap: 6px; padding-right: 6px; margin-right: 2px; border-right: 1px solid var(--line); }
+.chip.mode-remote, .tag.mode-remote { --mc: #0F766E; }
+.chip.mode-hybrid, .tag.mode-hybrid { --mc: #7C3AED; }
+.chip.mode-onsite, .tag.mode-onsite { --mc: #9A6A12; }
+.chip[class*="mode-"] b { font-weight: 600; opacity: .7; margin-left: 2px; }
+.chip[class*="mode-"][aria-pressed="true"] { border-color: var(--mc); background: color-mix(in srgb, var(--mc) 14%, var(--paper)); color: var(--ink); }
+.tag.mode { color: var(--mc); background: color-mix(in srgb, var(--mc) 10%, transparent); }
+@media (max-width: 640px) { .chipgroup { border-right: 0; padding-right: 0; } }

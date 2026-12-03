@@ -34,7 +34,7 @@ import importer  # noqa: E402
 import liveness  # noqa: E402
 import tailor as tailor_mod  # noqa: E402
 from tailor import ai_available, all_skills, interview_prep, keyword_tailor, tailor  # noqa: E402
-from util import classify_location, geocache, geocode, job_id, load_geocache, norm, now_iso, safe_url  # noqa: E402
+from util import classify_location, geocache, geocode, job_id, load_geocache, norm, now_iso, safe_url, work_mode  # noqa: E402
 
 ROOT = DATA = RES_DIR = PREP_DIR = REQ_DIR = ""
 
@@ -489,6 +489,8 @@ def main(argv=None):
             pass
 
     jobs = sorted(merged.values(), key=lambda j: (-j["score"], j.get("posted") or ""))
+    for j in jobs:
+        j["work_mode"] = work_mode(j)
     new_count = sum(1 for j in jobs if j["first_seen"] == started)
     save(os.path.join(DATA, "jobs.json"), {"updated": started, "count": len(jobs), "new_this_run": new_count,
                                            "profile_hash": profile_hash, "jobs": jobs})

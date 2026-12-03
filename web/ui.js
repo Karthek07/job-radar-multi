@@ -58,3 +58,26 @@ export function RadarPulse({ size = 44 }) {
 
 /** Only plain web links; anything else (javascript:, data:...) is dropped. */
 export const safeUrl = (u) => (/^https?:\/\/\S+$/i.test(String(u || "").trim()) ? String(u).trim() : "");
+
+// ---------------------------------------------------------------------------- remote / hybrid / on-site
+// Same rules as engine/util.py (work_mode); the engine stamps job.work_mode, this covers jobs saved before that.
+const HYBRID = /\bhybrid\b|\b(?:\d|one|two|three|four)\s*(?:-|to|or)?\s*(?:\d|two|three|four|five)?\s*days?\s*(?:a|per|each)?\s*(?:week\s*)?(?:in|at)\s*(?:the|our)?\s*(?:office|site)|\bin[- ]office\s+\d|\bpartially remote\b|\bremote\s*\/\s*(?:in[- ]office|on[- ]?site)\b|\bflex(?:ible)?\s+(?:work\s+)?(?:model|schedule)\b.{0,40}\boffice\b|\bmode\s*hybride\b|\bhybride\b/i;
+const NOT_REMOTE = /\b(?:not|no|non)[- ](?:a\s+)?remote\b|\bremote\s+(?:work\s+)?(?:is\s+)?not\s+(?:available|possible|an option)\b|\b(?:fully|100%|5 days)\s+(?:in[- ]office|on[- ]?site)\b|\bon[- ]?site\s+only\b/i;
+const REMOTE = /\b(?:fully|100%|completely|entirely)\s+remote\b|\bremote[- ](?:first|only|position|role|job|opportunity|based)\b|\bwork\s+(?:from\s+home|remotely)\b|\bwfh\b|\btélétravail\b|^remote\b|\(remote\)|\bremote\s*[-–,|]\s|\bremote$/i;
+
+export const WORK_MODES = [["remote", "Remote"], ["hybrid", "Hybrid"], ["onsite", "On-site"]];
+export const MODE_LABEL = Object.fromEntries(WORK_MODES);
+
+/** "remote" | "hybrid" | "onsite" */
+export function workMode(j) {
+  if (j.work_mode) return j.work_mode;
+  const head = `${j.title || ""} | ${j.location || ""}`;
+  const text = String(j.description || "").slice(0, 8000);
+  if (HYBRID.test(head)) return "hybrid";
+  if (/\bremote\b/i.test(head) && !NOT_REMOTE.test(head)) return HYBRID.test(text) ? "hybrid" : "remote";
+  if (NOT_REMOTE.test(head)) return "onsite";
+  if (HYBRID.test(text)) return "hybrid";
+  if (j.remote) return "remote";
+  if (REMOTE.test(text) && !NOT_REMOTE.test(text)) return "remote";
+  return "onsite";
+}

@@ -40,7 +40,12 @@ data class Job(
     @SerialName("company_key") val companyKey: String = "",
     @SerialName("company_owner") val companyOwner: String = "",
     @SerialName("also_in") val alsoIn: List<String> = emptyList(),
+    // "remote", "hybrid" or "onsite", decided by the engine (engine/util.py work_mode)
+    @SerialName("work_mode") val workModeRaw: String = "",
 ) {
+    /** Remote / hybrid / on-site; jobs saved before the engine started deciding fall back to the remote flag. */
+    val workMode: String get() = workModeRaw.ifBlank { if (remote) "remote" else "onsite" }
+
     val link: String get() = applyUrl.ifBlank { url }
     val tailored: Boolean get() = resumePdf != null
     val inCanada: Boolean get() = country == "CA"

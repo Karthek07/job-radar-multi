@@ -5,7 +5,7 @@
 //   shared/applied_index.json   written by the engine: the same, plus everything found in each profile's tracker
 import { html, useState, useMemo, useEffect } from "./vendor/preact-htm.js";
 import gh from "./backend.js";
-import { PIPE, LABEL, clone, lines, Ring, age, store, restore } from "./ui.js";
+import { PIPE, LABEL, clone, lines, Ring, age, store, restore, workMode, WORK_MODES, MODE_LABEL } from "./ui.js";
 
 // ------------------------------------------------------------------ company names (same rules as engine/profiles.py)
 
@@ -189,6 +189,8 @@ export function AllJobs({ cfg, entries, exclusive, names, onOpen, refreshKey }) 
   const [tab, setTab] = useState(restore("jr.all.tab", "inbox"));
   const [q, setQ] = useState("");
   const [fresh, setFresh] = useState(false);
+  const [modes, setModes] = useState(restore("jr.modes", []).filter((m) => MODE_LABEL[m]));
+  useEffect(() => store("jr.modes", modes), [modes]);
   useEffect(() => store("jr.all.off", off), [off]);
   useEffect(() => store("jr.all.tab", tab), [tab]);
   useEffect(() => {
@@ -221,6 +223,9 @@ export function AllJobs({ cfg, entries, exclusive, names, onOpen, refreshKey }) 
   let list = rows.filter((r) => inTab(r) && !off.includes(r.pid));
   if (fresh) list = list.filter((r) => !r.applied.length);
   if (q.trim()) { const s = q.trim().toLowerCase(); list = list.filter((r) => `${r.j.title} ${r.j.company}`.toLowerCase().includes(s)); }
+  const byMode = { remote: 0, hybrid: 0, onsite: 0 };
+  for (const r of list) byMode[workMode(r.j)]++;
+  if (modes.length) list = list.filter((r) => modes.includes(workMode(r.j)));
   list.sort((a, b) => b.j.score - a.j.score);
   const toggle = (pid) => setOff(off.includes(pid) ? off.filter((x) => x !== pid) : [...off, pid]);
 
@@ -233,6 +238,8 @@ export function AllJobs({ cfg, entries, exclusive, names, onOpen, refreshKey }) 
     <div class="search" style="margin:10px 0">
       <input aria-label="Search title or company" placeholder="Title or company" value=${q} onInput=${(e) => setQ(e.target.value)} />
       <button class="chip" aria-pressed=${fresh} onClick=${() => setFresh(!fresh)}>New companies only</button></div>
+    <div class="chips"><span class="chipgroup" role="group" aria-label="Work arrangement">${WORK_MODES.map(([m, l]) => html`<button class=${"chip mode-" + m}
+      aria-pressed=${modes.includes(m)} onClick=${() => setModes(modes.includes(m) ? modes.filter((x) => x !== m) : [...modes, m])}>${l} <b>${data ? byMode[m] : "…"}</b></button>`)}</span></div>
     <div class="tabs" role="tablist">${[["inbox", "Inbox"], ["saved", "Saved"], ["applied", "Applied"]].map(([k, l]) =>
       html`<button role="tab" aria-selected=${tab === k} onClick=${() => setTab(k)}>${l}</button>`)}</div>
     <div class="joblist">${!data ? null : list.length === 0 ? html`<div class="empty">Nothing here with these filters.</div>` :
@@ -246,7 +253,7 @@ export function AllJobs({ cfg, entries, exclusive, names, onOpen, refreshKey }) 
             ${PIPE.includes(r.st) ? html`<span class=${"tag st-" + r.st}>${LABEL[r.st]}</span>` : null}
             <${AppliedTag} list=${r.applied} names=${names} />
             ${r.j.resume_pdf ? html`<span class="tag ready">${r.j.tailor_method === "claude" ? "AI resume" : "Resume ready"}</span>` : null}
-            ${r.j.remote ? html`<span class="tag">Remote</span>` : null}
+            <span class=${"tag mode mode-" + workMode(r.j)}>${MODE_LABEL[workMode(r.j)]}</span>
           </div>
         </div>
         <span class="age">${age(r.j)}</span>

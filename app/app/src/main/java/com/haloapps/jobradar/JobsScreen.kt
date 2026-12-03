@@ -76,7 +76,10 @@ fun statusColor(s: String?): Color = when (s) {
 fun JobsScreen(vm: MainVM, modifier: Modifier, onOpen: (String) -> Unit, onAdd: () -> Unit, onProfiles: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
     var canada by rememberSaveable { mutableStateOf(false) }
-    var remote by rememberSaveable { mutableStateOf(false) }
+    // work arrangement: any of the three; none picked = all
+    var mRemote by rememberSaveable { mutableStateOf(false) }
+    var mHybrid by rememberSaveable { mutableStateOf(false) }
+    var mOnsite by rememberSaveable { mutableStateOf(false) }
     var ready by rememberSaveable { mutableStateOf(false) }
     var newest by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -104,7 +107,6 @@ fun JobsScreen(vm: MainVM, modifier: Modifier, onOpen: (String) -> Unit, onAdd: 
     }
     if (freshOnly) list = list.filter { appliedTo[it.id].isNullOrEmpty() }
     if (canada) list = list.filter { it.inCanada }
-    if (remote) list = list.filter { it.remote }
     if (ready) list = list.filter { it.tailored }
     if (query.isNotBlank()) {
         val q = query.trim().lowercase()
@@ -112,8 +114,12 @@ fun JobsScreen(vm: MainVM, modifier: Modifier, onOpen: (String) -> Unit, onAdd: 
     }
     if (where.isNotBlank()) {
         val w = where.trim().lowercase()
-        list = list.filter { w in it.location.lowercase() || (w == "remote" && it.remote) }
+        list = list.filter { w in it.location.lowercase() || (w == "remote" && it.workMode == "remote") || (w == "hybrid" && it.workMode == "hybrid") }
     }
+    // counts on the Remote / Hybrid / On-site chips: what each would show with every other filter as it is
+    val byMode = list.groupingBy { it.workMode }.eachCount()
+    val picked = buildSet { if (mRemote) add("remote"); if (mHybrid) add("hybrid"); if (mOnsite) add("onsite") }
+    if (picked.isNotEmpty()) list = list.filter { it.workMode in picked }
     list = when {
         tab == 2 -> list.sortedByDescending { st[it.id]?.at ?: 0L }
         newest -> list.sortedBy { it.ageHours() }
@@ -160,7 +166,9 @@ fun JobsScreen(vm: MainVM, modifier: Modifier, onOpen: (String) -> Unit, onAdd: 
             if (tab == 2) PipelineStats(vm, all)
             else Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = canada, onClick = { canada = !canada }, label = { Text("Canada") })
-                FilterChip(selected = remote, onClick = { remote = !remote }, label = { Text("Remote") })
+                FilterChip(selected = mRemote, onClick = { mRemote = !mRemote }, label = { Text("Remote ${byMode["remote"] ?: 0}") })
+                FilterChip(selected = mHybrid, onClick = { mHybrid = !mHybrid }, label = { Text("Hybrid ${byMode["hybrid"] ?: 0}") })
+                FilterChip(selected = mOnsite, onClick = { mOnsite = !mOnsite }, label = { Text("On-site ${byMode["onsite"] ?: 0}") })
                 FilterChip(selected = ready, onClick = { ready = !ready }, label = { Text("Resume ready") })
                 FilterChip(selected = freshOnly, onClick = { freshOnly = !freshOnly }, label = { Text("New companies only") })
                 FilterChip(selected = newest, onClick = { newest = !newest }, label = { Text(if (newest) "Newest first" else "Best match first") })
@@ -257,7 +265,9 @@ fun JobCard(job: Job, entry: StatusEntry?, appliedBefore: List<Applied>, otherPr
                     if (otherProfile != null) SuggestionChip(onClick = onOpen, label = { Text("In $otherProfile", fontSize = 12.sp) })
                     if (job.manual) SuggestionChip(onClick = onOpen, label = { Text("Added by you", fontSize = 12.sp) })
                     if (job.tailored) SuggestionChip(onClick = onOpen, label = { Text(if (job.tailorMethod == "claude") "AI resume ready" else "Resume ready", fontSize = 12.sp) })
-                    if (job.remote) SuggestionChip(onClick = onOpen, label = { Text("Remote", fontSize = 12.sp) })
+                    SuggestionChip(onClick = onOpen, label = {
+                        Text(when (job.workMode) { "remote" -> "Remote"; "hybrid" -> "Hybrid"; else -> "On-site" }, fontSize = 12.sp)
+                    })
                     if (job.salary.isNotBlank()) SuggestionChip(onClick = onOpen, label = { Text(job.salary, fontSize = 12.sp) })
                     val age = job.age()
                     if (age.isNotBlank()) SuggestionChip(onClick = onOpen, label = { Text(age, fontSize = 12.sp) })

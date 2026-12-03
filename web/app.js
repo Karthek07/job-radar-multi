@@ -2,7 +2,7 @@ import { html, render, useState, useEffect, useMemo, useRef, useCallback } from 
 import gh from "./backend.js";
 import { resumePdf, fileName } from "./pdf.js";
 import { BOARD_GROUPS } from "./boards.js";
-import { PIPE, LABEL, scoreColor, clone, lines, commas, age, ageHours, store, restore, copy, Ring, ago, nextRun, clock, RadarPulse, safeUrl } from "./ui.js";
+import { PIPE, LABEL, scoreColor, clone, lines, commas, age, ageHours, store, restore, copy, Ring, ago, nextRun, clock, RadarPulse, safeUrl , workMode, WORK_MODES, MODE_LABEL } from "./ui.js";
 import { Landing } from "./landing.js";
 import { Home, Tracker, Documents, Insights, PlanPage, AdminPage } from "./pages.js";
 import { Coverage, UsagePage } from "./dash.js";
@@ -413,6 +413,10 @@ function JobList({ jobs, statuses, sel, setSel, counts, onAdd, file, loading, re
   const [q, setQ] = useState("");
   const [where, setWhere] = useState(restore("jr.where", ""));
   const [f, setF] = useState(restore("jr.filters", { remote: false, ready: false, newest: false, home: false, fresh: false }));
+  // work arrangement: any of remote / hybrid / onsite; none picked = all
+  const [modes, setModes] = useState(restore("jr.modes", []).filter((m) => MODE_LABEL[m]));
+  useEffect(() => store("jr.modes", modes), [modes]);
+  const toggleMode = (m) => setModes(modes.includes(m) ? modes.filter((x) => x !== m) : [...modes, m]);
   useEffect(() => store("jr.tab", tab), [tab]);
   useEffect(() => store("jr.filters", f), [f]);
   useEffect(() => store("jr.where", where), [where]);
@@ -423,11 +427,14 @@ function JobList({ jobs, statuses, sel, setSel, counts, onAdd, file, loading, re
   let list = jobs.filter((j) => (tab === "inbox" ? !st(j) : tab === "saved" ? st(j) === "saved" : PIPE.includes(st(j))));
   if (!peek) list = list.filter((j) => !cross.hidden.has(j.id));
   if (f.fresh) list = list.filter((j) => !cross.applied[j.id]?.length);
-  if (f.remote) list = list.filter((j) => j.remote);
   if (f.home) list = list.filter((j) => j.country === home);
   if (f.ready) list = list.filter((j) => j.resume_pdf);
-  if (where.trim()) { const w = where.trim().toLowerCase(); list = list.filter((j) => (j.location || "").toLowerCase().includes(w) || (w === "remote" && j.remote)); }
+  if (where.trim()) { const w = where.trim().toLowerCase(); list = list.filter((j) => (j.location || "").toLowerCase().includes(w) || (w === "remote" && workMode(j) === "remote") || (w === "hybrid" && workMode(j) === "hybrid")); }
   if (q.trim()) { const s = q.trim().toLowerCase(); list = list.filter((j) => `${j.title} ${j.company}`.toLowerCase().includes(s)); }
+  // counts on each Remote / Hybrid / On-site chip: what you'd see with every other filter as it is
+  const byMode = { remote: 0, hybrid: 0, onsite: 0 };
+  for (const j of list) byMode[workMode(j)]++;
+  if (modes.length) list = list.filter((j) => modes.includes(workMode(j)));
   list = tab === "applied" ? list.sort((a, b) => (statuses[b.id]?.at || 0) - (statuses[a.id]?.at || 0))
     : f.newest ? list.sort((a, b) => ageHours(a) - ageHours(b)) : list.sort((a, b) => (b.manual - a.manual) || b.score - a.score);
   const toggle = (k) => setF({ ...f, [k]: !f[k] });
@@ -445,7 +452,8 @@ function JobList({ jobs, statuses, sel, setSel, counts, onAdd, file, loading, re
       </div>
       <div class="chips">
         <button class="chip" aria-pressed=${f.home} onClick=${() => toggle("home")}>${{ US: "US", AU: "Australia", IN: "India" }[home] || "Canada"}</button>
-        <button class="chip" aria-pressed=${f.remote} onClick=${() => toggle("remote")}>Remote</button>
+        <span class="chipgroup" role="group" aria-label="Work arrangement">${WORK_MODES.map(([m, l]) => html`<button class=${"chip mode-" + m}
+          aria-pressed=${modes.includes(m)} onClick=${() => toggleMode(m)}>${l} <b>${byMode[m]}</b></button>`)}</span>
         <button class="chip" aria-pressed=${f.ready} onClick=${() => toggle("ready")}>Resume ready</button>
         <button class="chip" aria-pressed=${!!f.fresh} onClick=${() => toggle("fresh")} title="Hide jobs at companies you've applied to before">New companies only</button>
         <button class="chip" aria-pressed=${f.newest} onClick=${() => toggle("newest")}>${f.newest ? "Newest first" : "Best match first"}</button>
@@ -474,7 +482,7 @@ function JobList({ jobs, statuses, sel, setSel, counts, onAdd, file, loading, re
               ${newIds.has(j.id) ? html`<span class="tag new">New</span>` : null}
               ${j.manual ? html`<span class="tag">Added by you</span>` : null}
               ${j.resume_pdf ? html`<span class="tag ready">${j.tailor_method === "claude" ? "AI resume" : j.tailor_method === "edited" ? "Your edits" : "Resume ready"}</span>` : null}
-              ${j.remote ? html`<span class="tag">Remote</span>` : null}
+              <span class=${"tag mode mode-" + workMode(j)}>${MODE_LABEL[workMode(j)]}</span>
               ${j.salary ? html`<span class="tag">${j.salary}</span>` : null}
             </div>
           </div>

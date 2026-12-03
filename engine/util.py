@@ -220,3 +220,35 @@ def safe_url(u):
     """Only plain web links are kept; anything else (javascript:, data:, file:...) becomes empty."""
     u = str(u or "").strip()
     return u if re.match(r"(?i)^https?://[^\s]+$", u) else ""
+
+
+# ---------------------------------------------------------------------------- remote / hybrid / on-site
+# Same rules in web/ui.js (workMode). A job is hybrid when any wording says so, remote when it's remote and not
+# hybrid, and on-site otherwise (on-site, or the posting doesn't say).
+_HYBRID = re.compile(r"\bhybrid\b|\b(?:\d|one|two|three|four)\s*(?:-|to|or)?\s*(?:\d|two|three|four|five)?\s*days?\s*(?:a|per|each)?\s*"
+                     r"(?:week\s*)?(?:in|at)\s*(?:the|our)?\s*(?:office|site)|\bin[- ]office\s+\d|\bpartially remote\b|"
+                     r"\bremote\s*/\s*(?:in[- ]office|on[- ]?site)\b|\bflex(?:ible)?\s+(?:work\s+)?(?:model|schedule)\b.{0,40}\boffice\b|"
+                     r"\bmode\s*hybride\b|\bhybride\b", re.I)
+_NOT_REMOTE = re.compile(r"\b(?:not|no|non)[- ](?:a\s+)?remote\b|\bremote\s+(?:work\s+)?(?:is\s+)?not\s+(?:available|possible|an option)\b|"
+                         r"\b(?:fully|100%|5 days)\s+(?:in[- ]office|on[- ]?site)\b|\bon[- ]?site\s+only\b", re.I)
+_REMOTE = re.compile(r"\b(?:fully|100%|completely|entirely)\s+remote\b|\bremote[- ](?:first|only|position|role|job|opportunity|based)\b|"
+                     r"\bwork\s+(?:from\s+home|remotely)\b|\bwfh\b|\btélétravail\b|^remote\b|\(remote\)|\bremote\s*[-–,|]\s|\bremote$", re.I)
+
+
+def work_mode(job):
+    """'remote', 'hybrid' or 'onsite'."""
+    head = f"{job.get('title', '')} | {job.get('location', '')}"
+    text = (job.get("description") or "")[:8000]
+    if _HYBRID.search(head):
+        return "hybrid"
+    if re.search(r"\bremote\b", head, re.I) and not _NOT_REMOTE.search(head):
+        return "hybrid" if _HYBRID.search(text) else "remote"
+    if _NOT_REMOTE.search(head):
+        return "onsite"
+    if _HYBRID.search(text):
+        return "hybrid"
+    if job.get("remote"):
+        return "remote"
+    if _REMOTE.search(text) and not _NOT_REMOTE.search(text):
+        return "remote"
+    return "onsite"
