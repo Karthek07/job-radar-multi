@@ -242,8 +242,10 @@ def main(argv=None):
         if not wd.get("urls"):
             wd["urls"] = list(shipped.get("workday_urls", shipped.get("workday_sites", [])))
     cfg["_ex_amazon"] = any("amazon" in (e.get("company") or "").lower() for e in resume.get("experience", []))
+    # combined phrases ("A / B") are searched and matched one by one
+    cfg["queries"] = sources.split_queries(cfg.get("queries", []))
     if not cfg.get("title_terms", {}).get("required") or not cfg.get("title_terms", {}).get("weighted"):
-        words = sources.query_words(cfg, 12)
+        words = sources.query_words(cfg, 16)
         cfg["_auto_required"] = list(dict.fromkeys(words + [w.replace("-", "") for w in words if "-" in w]))
     if not cfg.get("description_keywords"):
         cfg["description_keywords"] = {s.lower().split(" (")[0]: 2 for s in all_skills(resume) if len(s) < 40}

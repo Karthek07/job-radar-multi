@@ -28,7 +28,7 @@ def _has(text, term):
 
 def score(job, cfg):
     """Return (score, reasons, matched_keywords) or None if the job is filtered out."""
-    title = job["title"].lower()
+    title = re.sub(r"cyber[ -]security", "cybersecurity", job["title"].lower())  # one spelling
     company = job["company"].lower()
     desc = job["description"].lower()
     tt = cfg["title_terms"]
@@ -52,7 +52,8 @@ def score(job, cfg):
 
     amazon_co = company.startswith("amazon")
     required = tt.get("required") or cfg.get("_auto_required", [])
-    if required and not any(_has(title, t) for t in required):
+    # a title that matches one of your own search phrases always counts, even when it has none of the must-have words
+    if required and not any(_has(title, t) for t in required) and not any(_has(title, q.lower()) for q in cfg.get("queries", [])):
         if not (amazon_co and cfg.get("sources", {}).get("amazon_jobs", True) and AMAZON_INTERNAL_TITLE.search(title)):
             return None
 

@@ -87,13 +87,34 @@ def country_wide(cfg):
     return cfg.get("locations", {}).get("mode", "country") != "nearby"
 
 
+def split_queries(queries):
+    """'SOC Analyst L2 / Senior SOC Analyst' is two searches, not one: job boards look for every word of a phrase,
+    so a combined phrase finds almost nothing. Splits on / | ; , and ' or ' when every part is a real title
+    (two words or more), so 'AI/ML Engineer' stays whole."""
+    out = []
+    for q in queries or []:
+        parts = [q]
+        for sep in (r"\s*/\s*", r"\s*\|\s*", r"\s*;\s*", r"\s*,\s*", r"\s+or\s+"):
+            nxt = []
+            for p in parts:
+                bits = [b.strip() for b in re.split(sep, p) if b.strip()]
+                nxt += bits if len(bits) > 1 and all(len(b.split()) >= 2 for b in bits) else [p]
+            parts = nxt
+        out += [p.strip() for p in parts if p.strip()]
+    return list(dict.fromkeys(out))
+
+
 def key_queries(cfg, n):
-    """The n best search phrases: ones containing a must-have title word first (sources with call limits only use a few)."""
+    """n search phrases for sources with call limits. Phrases with a must-have title word come first, and when there are
+    more phrases than calls, each search run takes the next n, so every phrase gets searched over the day."""
     qs = list(dict.fromkeys(q.strip() for q in cfg.get("queries", []) if q and q.strip()))
     req = [t.lower() for t in (cfg.get("title_terms", {}).get("required") or [])]
     if req:
         qs.sort(key=lambda q: not any(t in q.lower() for t in req))
-    return qs[:n]
+    if len(qs) <= n:
+        return qs
+    start = (int(time.time() // 14400) * n) % len(qs)  # a new window every 4 hours (one search run)
+    return (qs + qs)[start:start + n]
 
 
 def query_words(cfg, n=8):
