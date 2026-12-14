@@ -24,7 +24,7 @@ import requests
 import pagefetch
 
 MAX_DESC = 20000
-VERSION = 4  # bump when the rules change, so earlier answers are re-checked
+VERSION = 5  # bump when the rules change, so earlier answers are re-checked
 CLOSED_RX = re.compile("|".join([
     r"no longer (?:available|accepting|active|open|posted|listed)",
     r"(?:position|role|job|vacancy|opening|requisition) (?:has been|was|is) (?:filled|closed|removed|expired|cancell?ed)",
@@ -95,7 +95,7 @@ def _valid_through(html):
 def check(url, now=None):
     """('closed' | 'open' | 'unknown', reason, full description found on the posting page or "")."""
     state, reason, html = _check(url, now)
-    return state, reason, pagefetch.full_description(html) if state == "open" and html else ""
+    return state, reason, pagefetch.full_description(html) if state != "closed" and html else ""
 
 
 def _check(url, now=None):
@@ -112,16 +112,16 @@ def _check(url, now=None):
         m = LAND_LINK.search(html)
         if not m:
             # job boards often show automated visitors a different page: their own wording is never proof
-            return "unknown", "no apply link on the job board's page", ""
-        board = urlparse(final).netloc.lower()
+            return "unknown", "no apply link on the job board's page", html  # its own copy may still hold the full text
+        board, board_html = urlparse(final).netloc.lower(), html
         url = urljoin(final, htmllib.unescape(m.group(1)))
         start_u = urlparse(url)
         got = _get(url)
         if got is None:
-            return "unknown", "couldn't open the employer's link", ""
+            return "unknown", "couldn't open the employer's link", board_html
         final, status, html = got
         if urlparse(final).netloc.lower() == board:
-            return "unknown", "the job board didn't pass us on to the employer", ""
+            return "unknown", "the job board didn't pass us on to the employer", html or board_html
     end_q = dict(parse_qsl(urlparse(final).query))
     for k, bad in ERROR_QUERY.items():
         if str(end_q.get(k, "")).lower() in bad:

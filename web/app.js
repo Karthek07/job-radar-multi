@@ -525,7 +525,19 @@ function Detail({ job, resume, base, statuses, setStatus, say, setSel, cross, na
   const [note, setNote] = useState(entry?.note || "");
   const [busy, setBusy] = useState(false);
   const [showDesc, setShowDesc] = useState(false);
+  const [pasting, setPasting] = useState(false);
+  const [pasted, setPasted] = useState("");
   const [prep, setPrep] = useState(null);
+  const preview = !job.manual && (job.description || "").length < 700;
+  async function useDescription() {
+    setBusy(true);
+    try {
+      await gh.request("add_job", { url: job.url, title: job.title, company: job.company, description: pasted.trim() });
+      say("Saved. Your resume and cover letter are being re-tailored with the full description – about 3–5 minutes.");
+      setPasting(false);
+    } catch (e) { say(e.message); }
+    setBusy(false);
+  }
 
   useEffect(() => {
     let live = true;
@@ -631,6 +643,11 @@ function Detail({ job, resume, base, statuses, setStatus, say, setSel, cross, na
     <div class="block"><h3>Job description</h3>
       <div class="desc">${showDesc || (job.description || "").length < 900 ? job.description || "This source didn't include a description. Open the posting to read it." : job.description.slice(0, 900) + "…"}</div>
       ${(job.description || "").length >= 900 ? html`<button class="btn small" onClick=${() => setShowDesc(!showDesc)}>${showDesc ? "Show less" : "Show all"}</button>` : null}
+      ${preview && job.description ? html`<p class="hint">This is only the short preview ${job.source || "the job board"} shares. Open the posting to read the full description.</p>` : null}
+      ${preview ? (pasting
+        ? html`<div class="field"><label for="jd-paste">Full job description</label><textarea id="jd-paste" class="input" rows="8" value=${pasted} onInput=${(e) => setPasted(e.target.value)}></textarea></div>
+            <div class="row"><button class="btn primary small" disabled=${pasted.trim().length < 100 || busy} onClick=${useDescription}>${busy ? "Saving…" : "Save and re-tailor"}</button><button class="btn small" onClick=${() => setPasting(false)}>Cancel</button></div>`
+        : html`<button class="btn small" onClick=${() => setPasting(true)}>Paste the full description</button>`) : null}
     </div>
   </div>`;
 }
