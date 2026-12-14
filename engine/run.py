@@ -308,11 +308,12 @@ def main(argv=None):
             "also_on": j.get("also_on", []), "posted": j.get("posted") or old.get("posted", ""),
             "first_seen": old.get("first_seen", started), "last_seen": started,
             "score": j["score"], "reasons": j["reasons"], "matched": j["matched"], "salary": j.get("salary", ""),
-            "description": j["description"][:8000] or old.get("description", ""),
+            # keep the full text fetched from the posting page; a later search only brings the job board's teaser again
+            "description": max(j["description"][:liveness.MAX_DESC], old.get("description", ""), key=len),
         }
         if j.get("manual") or old.get("manual"):
             rec["manual"] = True
-        for f in ("resume_pdf", "resume_docx", "headline", "summary", "cover_letter", "keywords_missing", "keywords_matched",
+        for f in ("description_from", "resume_pdf", "resume_docx", "headline", "summary", "cover_letter", "keywords_missing", "keywords_matched",
                   "tailor_method", "fit_notes", "profile_hash", "prep"):
             if f in old:
                 rec[f] = old[f]

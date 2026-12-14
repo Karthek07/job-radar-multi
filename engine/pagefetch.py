@@ -7,6 +7,7 @@ import ipaddress
 import json
 import re
 import socket
+from html.parser import HTMLParser
 from urllib.parse import urlparse
 
 import requests
@@ -34,6 +35,67 @@ def _jobposting(obj):
         if "@graph" in obj:
             return _jobposting(obj["@graph"])
     return None
+
+
+DESC_ATTR = re.compile(r"job[-_ ]?(?:posting[-_ ]?)?(?:description|details|desc|body|content)|description[-_ ]?(?:text|body|content)|posting[-_ ]?(?:description|content)", re.I)
+_VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+
+
+class _DescBlock(HTMLParser):
+    """Collects the HTML inside elements whose id/class says 'job description' (the biggest one wins)."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=False)
+        self.blocks, self.stack = [], []  # stack: [depth, parts] for each open matching element
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        raw = self.get_starttag_text() or ""
+        for b in self.stack:
+            b[1].append(raw)
+            if tag not in _VOID:
+                b[0] += 1
+        if tag not in _VOID and tag not in ("script", "style") and DESC_ATTR.search(f"{a.get('id') or ''} {a.get('class') or ''} {a.get('data-automation-id') or ''}"):
+            self.stack.append([1, []])
+
+    def handle_endtag(self, tag):
+        for b in list(self.stack):
+            b[0] -= 1
+            if b[0] <= 0:
+                self.stack.remove(b)
+                self.blocks.append("".join(b[1]))
+            else:
+                b[1].append(f"</{tag}>")
+
+    def handle_data(self, data):
+        for b in self.stack:
+            b[1].append(data)
+
+    def handle_entityref(self, name):
+        self.handle_data(f"&{name};")
+
+    def handle_charref(self, name):
+        self.handle_data(f"&#{name};")
+
+
+def full_description(html):
+    """The complete job description on a posting page, or "" if we can't find it confidently.
+    schema.org JobPosting first (what Google for Jobs reads), then a page element named like a job description."""
+    for block in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', html or "", re.S | re.I):
+        try:
+            jp = _jobposting(json.loads(block.strip()))
+        except ValueError:
+            continue
+        d = strip_html((jp or {}).get("description", ""))
+        if len(d) > 300:
+            return d
+    try:
+        p = _DescBlock()
+        p.feed(re.sub(r"(?is)<(script|style|noscript|svg)[^>]*>.*?</\1>", " ", (html or "")[:600000]))
+        best = max((strip_html(b) for b in p.blocks), key=len, default="")
+    except Exception:  # noqa: BLE001 - malformed pages: just no description
+        return ""
+    return best if len(best) > 600 else ""
 
 
 def _public(url):

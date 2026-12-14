@@ -23,7 +23,8 @@ import requests
 
 import pagefetch
 
-VERSION = 3  # bump when the rules change, so earlier answers are re-checked
+MAX_DESC = 20000
+VERSION = 4  # bump when the rules change, so earlier answers are re-checked
 CLOSED_RX = re.compile("|".join([
     r"no longer (?:available|accepting|active|open|posted|listed)",
     r"(?:position|role|job|vacancy|opening|requisition) (?:has been|was|is) (?:filled|closed|removed|expired|cancell?ed)",
@@ -92,13 +93,18 @@ def _valid_through(html):
 
 
 def check(url, now=None):
-    """('closed' | 'open' | 'unknown', reason)."""
+    """('closed' | 'open' | 'unknown', reason, full description found on the posting page or "")."""
+    state, reason, html = _check(url, now)
+    return state, reason, pagefetch.full_description(html) if state == "open" and html else ""
+
+
+def _check(url, now=None):
     now = now or datetime.now(timezone.utc)
     if not url:
-        return "unknown", "no link"
+        return "unknown", "no link", ""
     got = _get(url)
     if got is None:
-        return "unknown", "couldn't open the link"
+        return "unknown", "couldn't open the link", ""
     final, status, html = got
     # an aggregator's own copy of the ad stays up after the employer closes the job: follow its Apply link instead
     start_u = urlparse(url)
@@ -106,39 +112,39 @@ def check(url, now=None):
         m = LAND_LINK.search(html)
         if not m:
             # job boards often show automated visitors a different page: their own wording is never proof
-            return "unknown", "no apply link on the job board's page"
+            return "unknown", "no apply link on the job board's page", ""
         board = urlparse(final).netloc.lower()
         url = urljoin(final, htmllib.unescape(m.group(1)))
         start_u = urlparse(url)
         got = _get(url)
         if got is None:
-            return "unknown", "couldn't open the employer's link"
+            return "unknown", "couldn't open the employer's link", ""
         final, status, html = got
         if urlparse(final).netloc.lower() == board:
-            return "unknown", "the job board didn't pass us on to the employer"
+            return "unknown", "the job board didn't pass us on to the employer", ""
     end_q = dict(parse_qsl(urlparse(final).query))
     for k, bad in ERROR_QUERY.items():
         if str(end_q.get(k, "")).lower() in bad:
-            return "closed", "the employer's job board says the job isn't available"
+            return "closed", "the employer's job board says the job isn't available", ""
     if status in (404, 410):
-        return "closed", f"the page answers {status}"
+        return "closed", f"the page answers {status}", ""
     if status != 200:
-        return "unknown", f"HTTP {status}"  # 403 / 429 / 5xx: blocked or busy, not proof of anything
+        return "unknown", f"HTTP {status}", ""  # 403 / 429 / 5xx: blocked or busy, not proof of anything
     vt = _valid_through(html)
     if vt and vt < now - timedelta(hours=12):
-        return "closed", f"posting expired {vt.date().isoformat()}"
+        return "closed", f"posting expired {vt.date().isoformat()}", ""
     title = " ".join(re.findall(r"<title[^>]*>(.*?)</title>", html, re.S | re.I))[:300]
     body = pagefetch.strip_html(re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", html, flags=re.S | re.I))[:20000]
     if re.search(r"\b(404|not found|expired|closed)\b", title, re.I) and not vt:
-        return "closed", f"page title: {title.strip()[:80]}"
+        return "closed", f"page title: {title.strip()[:80]}", ""
     m = CLOSED_RX.search(body)
     if m and not vt:  # a live posting with structured data wins over a stray phrase elsewhere on the page
-        return "closed", f"page says \"{m.group(0)[:60]}\""
+        return "closed", f"page says \"{m.group(0)[:60]}\"", ""
     start, end = start_u, urlparse(final)
     meaningful_q = [k for k, _ in parse_qsl(end.query) if not IGNORED_QUERY.match(k)]
     if JOB_ID.search(start.path + "?" + start.query) and CAREERS_HOME.match(end.path) and not meaningful_q and not vt:
-        return "closed", "the job link now opens the general careers page"
-    return "open", ""
+        return "closed", "the job link now opens the general careers page", ""
+    return "open", "", html
 
 
 def check_jobs(jobs, tracked, cache, budget=150, now=None, checker=check):
@@ -155,14 +161,19 @@ def check_jobs(jobs, tracked, cache, budget=150, now=None, checker=check):
         age = now - datetime.fromisoformat(e["at"])
         return age > (timedelta(hours=20) if e.get("state") == "open" else timedelta(hours=3))
 
-    todo = [j for j in sorted(jobs.values(), key=lambda j: -j.get("score", 0)) if not j.get("manual") and stale(cache.get(j["id"]))][:budget]
+    # jobs with only a teaser description first: their check also fetches the full text
+    todo = [j for j in sorted(jobs.values(), key=lambda j: (len(j.get("description") or "") >= 1500, -j.get("score", 0))) if not j.get("manual") and stale(cache.get(j["id"]))][:budget]
 
     def run(j):
         return j["id"], checker(j.get("apply_url") or j.get("url"), now)
 
     with ThreadPoolExecutor(max_workers=8) as pool:
-        for jid, (state, reason) in pool.map(run, todo):
+        for jid, (state, reason, *more) in pool.map(run, todo):
             cache[jid] = {"state": state, "reason": reason, "at": now.isoformat(), "v": VERSION}
+            full = (more[0] if more else "") or ""
+            if len(full) > len(jobs[jid].get("description") or "") + 200:  # job boards' APIs often give only a teaser
+                jobs[jid]["description"] = full[:MAX_DESC]
+                jobs[jid]["description_from"] = "posting page"
     for jid in list(jobs):
         e = cache.get(jid)
         if e and e.get("state") == "closed":
