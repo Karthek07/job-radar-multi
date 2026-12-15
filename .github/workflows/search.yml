@@ -2,7 +2,9 @@ name: Job search
 
 on:
   schedule:
-    - cron: "17 */4 * * *"   # every 4 hours
+    # GitHub often skips or delays scheduled runs, so it's asked every 2 hours;
+    # a scheduled run within 3.5 hours of the last search stops after a few seconds (see multi.py --check)
+    - cron: "17 */2 * * *"
   workflow_dispatch:          # "Run search now" button in the app
   push:
     branches: [main]

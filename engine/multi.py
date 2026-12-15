@@ -8,6 +8,7 @@
 Each profile runs in its own process, so one profile failing never stops the others.
 """
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -35,6 +36,19 @@ def main(argv=None):
 
     if args.check:
         todo = any(P.has_resume(repo, p) or P.pending_requests(repo, p) for p in plist)
+        if todo and os.environ.get("GITHUB_EVENT_NAME") == "schedule" and not any(P.pending_requests(repo, p) for p in plist):
+            # the schedule asks every 2 hours because GitHub drops many scheduled runs; search at most every ~3.5 hours
+            from datetime import datetime, timezone
+            last = []
+            for p in plist:
+                try:
+                    with open(os.path.join(P.root_of(repo, p), "data", "report.json")) as fh:
+                        last.append(datetime.fromisoformat(json.load(fh)["updated"]))
+                except (OSError, ValueError, KeyError):
+                    pass
+            if last and (datetime.now(timezone.utc) - max(last)).total_seconds() < 3.5 * 3600:
+                print("searched less than 3.5 hours ago")
+                todo = False
         print(f"run={'true' if todo else 'false'}")
         if os.environ.get("GITHUB_OUTPUT"):
             with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
