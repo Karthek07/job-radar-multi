@@ -13,60 +13,80 @@ VOCAB = {
     # SIEM / analytics
     "SIEM": ["siem"], "Splunk": ["splunk"], "Splunk Enterprise Security": ["splunk es", "splunk enterprise security"],
     "Microsoft Sentinel": ["microsoft sentinel", "azure sentinel", "sentinel"], "QRadar": ["qradar"], "LogRhythm": ["logrhythm"],
-    "Elastic / ELK": ["elastic", "elk", "elasticsearch", "kibana"], "Google SecOps / Chronicle": ["chronicle", "google secops"],
+    "Elastic / ELK": ["elastic stack", "elastic siem", "elastic security", "=ELK", "elasticsearch", "kibana"], "Google SecOps / Chronicle": ["chronicle", "google secops"],
     "Sumo Logic": ["sumo logic"], "ArcSight": ["arcsight"], "Exabeam": ["exabeam"], "Securonix": ["securonix"],
     # SOAR / automation
-    "SOAR": ["soar"], "Splunk SOAR": ["splunk soar", "phantom"], "Azure Logic Apps": ["logic apps", "logic app"],
-    "Cortex XSOAR": ["xsoar"], "Tines": ["tines"], "Automation": ["automation", "automate", "automating"],
+    "SOAR": ["soar"], "Splunk SOAR": ["splunk soar", "splunk phantom"], "Azure Logic Apps": ["logic apps", "logic app"],
+    "Cortex XSOAR": ["xsoar"], "Tines": ["=Tines"], "Automation": ["security automation", "automation", "automate", "automating"],
     "Playbooks": ["playbook", "playbooks", "runbook", "runbooks"],
     # EDR / XDR
-    "EDR": ["edr", "endpoint detection"], "XDR": ["xdr"], "CrowdStrike Falcon": ["crowdstrike", "falcon"],
-    "Defender for Endpoint": ["defender for endpoint", "mde"], "Microsoft Defender XDR": ["defender xdr", "microsoft defender", "m365 defender", "microsoft 365 defender"],
+    "EDR": ["edr", "endpoint detection"], "XDR": ["xdr"], "CrowdStrike Falcon": ["crowdstrike", "=Falcon"],
+    "Defender for Endpoint": ["defender for endpoint", "=MDE"], "Microsoft Defender XDR": ["defender xdr", "microsoft defender", "m365 defender", "microsoft 365 defender"],
     "SentinelOne": ["sentinelone"], "Carbon Black": ["carbon black"], "Cortex XDR": ["cortex xdr"], "Tanium": ["tanium"],
     # query / scripting
-    "KQL": ["kql", "kusto"], "SPL": ["spl"], "Python": ["python"], "PowerShell": ["powershell"], "Bash": ["bash", "shell scripting"],
-    "SQL": ["sql"], "REST APIs": ["rest api", "rest apis", "apis"], "Regex": ["regex", "regular expressions"],
-    "YARA": ["yara"], "Sigma": ["sigma rules", "sigma"], "Snort": ["snort"], "Suricata": ["suricata"], "Zeek": ["zeek", "bro ids"],
+    "KQL": ["kql", "kusto"], "SPL": ["=SPL", "search processing language"], "Python": ["python"], "PowerShell": ["powershell"], "Bash": ["bash", "shell scripting"],
+    "SQL": ["sql"], "REST APIs": ["rest api", "rest apis", "restful", "=APIs", "=API"], "Regex": ["regex", "regular expressions"],
+    "YARA": ["yara"], "Sigma": ["sigma rules", "sigma rule", "=Sigma"], "Snort": ["snort"], "Suricata": ["suricata"], "Zeek": ["=Zeek", "bro ids"],
     # frameworks / standards
-    "MITRE ATT&CK": ["mitre att&ck", "mitre attack", "att&ck", "mitre"], "NIST": ["nist"], "ISO 27001": ["iso 27001", "iso/iec 27001"],
-    "PCI DSS": ["pci dss", "pci-dss", "pci"], "SOC 2": ["soc 2", "soc2"], "CIS Controls": ["cis controls", "cis benchmarks"],
+    "MITRE ATT&CK": ["mitre att&ck", "mitre attack", "att&ck", "=MITRE"], "NIST": ["nist"], "ISO 27001": ["iso 27001", "iso/iec 27001"],
+    "PCI DSS": ["pci dss", "pci-dss", "=PCI"], "SOC 2": ["soc 2", "soc2"], "CIS Controls": ["cis controls", "cis benchmarks"],
     "Cyber Kill Chain": ["kill chain"], "OWASP": ["owasp"],
     # practice areas
-    "SOC": ["soc", "security operations center", "security operations centre"], "Incident Response": ["incident response", "incident handling"],
-    "Threat Hunting": ["threat hunting", "threat hunt"], "Threat Intelligence": ["threat intelligence", "cti", "threat intel"],
+    "SOC": ["=SOC", "security operations center", "security operations centre"], "Incident Response": ["incident response", "incident handling"],
+    "Threat Hunting": ["threat hunting", "threat hunt"], "Threat Intelligence": ["threat intelligence", "=CTI", "threat intel"],
     "Digital Forensics": ["forensics", "forensic", "dfir"], "Malware Analysis": ["malware analysis", "malware"],
-    "Phishing": ["phishing"], "Email Security": ["email security", "email threats", "bec"],
+    "Phishing": ["phishing"], "Email Security": ["email security", "email threats", "=BEC", "business email compromise"],
     "Vulnerability Management": ["vulnerability management", "vulnerability scanning", "vulnerabilities"],
     "Penetration Testing": ["penetration testing", "pen testing", "pentest"], "Detection Engineering": ["detection engineering", "detection rules", "detection content", "use cases"],
-    "Log Analysis": ["log analysis", "log review", "logs"], "Root Cause Analysis": ["root cause"], "Triage": ["triage"],
-    "Containment": ["containment", "contain"], "IOCs": ["ioc", "iocs", "indicators of compromise"], "Threat Modeling": ["threat modeling", "threat modelling"],
-    "Risk Assessment": ["risk assessment", "risk assessments"], "Security Monitoring": ["security monitoring", "monitoring"],
+    "Log Analysis": ["log analysis", "log review", "log sources", "log management", "log data", "analyzing logs", "analyse logs", "analyze logs"], "Root Cause Analysis": ["root cause"], "Triage": ["triage"],
+    "Containment": ["containment", "contain threats", "contain incidents"], "IOCs": ["ioc", "iocs", "indicators of compromise"], "Threat Modeling": ["threat modeling", "threat modelling"],
+    "Risk Assessment": ["risk assessment", "risk assessments"], "Security Monitoring": ["security monitoring", "24/7 monitoring", "continuous monitoring", "monitoring and alerting", "monitor alerts"],
     "Alert Tuning": ["tuning", "false positives", "false positive"], "Threat Detection": ["threat detection"],
     "Data Loss Prevention": ["dlp", "data loss prevention"], "Identity Threat Detection": ["identity threat", "itdr"],
     # cloud / identity
     "Azure": ["azure"], "AWS": ["aws", "amazon web services"], "GCP": ["gcp", "google cloud"],
     "Entra ID / Azure AD": ["entra", "azure ad", "azure active directory"], "Active Directory": ["active directory"],
-    "IAM": ["iam", "identity and access management"], "Conditional Access": ["conditional access"], "Okta": ["okta"],
+    "IAM": ["=IAM", "identity and access management"], "Conditional Access": ["conditional access"], "Okta": ["=Okta"],
     "Zero Trust": ["zero trust"], "Cloud Security": ["cloud security"], "CSPM": ["cspm"], "GuardDuty": ["guardduty"],
-    "CloudTrail": ["cloudtrail"], "Kubernetes": ["kubernetes", "k8s"], "Docker": ["docker", "containers"],
-    "Terraform": ["terraform"], "Git": ["git", "github", "gitlab"], "CI/CD": ["ci/cd", "cicd", "pipelines"],
+    "CloudTrail": ["cloudtrail"], "Kubernetes": ["kubernetes", "k8s"], "Docker": ["docker", "containerization", "containerized"],
+    "Terraform": ["terraform"], "Git": ["git", "github", "gitlab", "version control"], "CI/CD": ["ci/cd", "cicd", "ci / cd", "ci-cd"],
     # network
-    "Firewalls": ["firewall", "firewalls"], "IDS/IPS": ["ids/ips", "ids", "ips", "intrusion detection", "intrusion prevention"],
-    "Palo Alto": ["palo alto"], "Fortinet": ["fortinet", "fortigate"], "Zscaler": ["zscaler"], "Proxy": ["proxy"],
-    "DNS": ["dns"], "TCP/IP": ["tcp/ip", "tcp"], "VPN": ["vpn"], "Network Traffic Analysis": ["network traffic", "packet analysis", "pcap"],
+    "Firewalls": ["firewall", "firewalls"], "IDS/IPS": ["ids/ips", "=IDS", "=IPS", "intrusion detection", "intrusion prevention"],
+    "Palo Alto": ["palo alto"], "Fortinet": ["fortinet", "fortigate"], "Zscaler": ["zscaler"], "Web Proxy": ["web proxy", "proxy logs", "secure web gateway", "=SWG"],
+    "DNS": ["=DNS"], "TCP/IP": ["tcp/ip", "=TCP"], "VPN": ["=VPN", "vpns"], "Network Traffic Analysis": ["network traffic", "packet analysis", "pcap"],
     "Wireshark": ["wireshark"],
     # platforms / tools
-    "Windows": ["windows"], "Linux": ["linux"], "macOS": ["macos", "mac os"], "Microsoft 365": ["office 365", "o365", "m365", "microsoft 365"],
+    "Windows": ["windows server", "windows event", "windows logs", "windows os", "windows endpoints", "=Windows"], "Linux": ["linux"], "macOS": ["macos", "mac os"], "Microsoft 365": ["office 365", "o365", "m365", "microsoft 365"],
     "Proofpoint": ["proofpoint"], "Mimecast": ["mimecast"], "Abnormal Security": ["abnormal security"],
     "ServiceNow": ["servicenow"], "Jira": ["jira"],
     # certifications
     "CISSP": ["cissp"], "CISM": ["cism"], "Security+": ["security+", "security plus"], "CySA+": ["cysa+", "cysa"],
     "GCIH": ["gcih"], "GCIA": ["gcia"], "GCFA": ["gcfa"], "OSCP": ["oscp"], "SC-200": ["sc-200", "sc200"],
-    "AZ-500": ["az-500", "az500"], "CEH": ["ceh"], "CCSP": ["ccsp"],
+    "AZ-500": ["az-500", "az500"], "CEH": ["=CEH", "certified ethical hacker"], "CCSP": ["ccsp"],
 }
-_RX = {k: re.compile(r"(?<![a-z0-9])(?:" + "|".join(re.escape(a) for a in v) + r")(?![a-z0-9])") for k, v in VOCAB.items()}
+def _compile(aliases):
+    """Two patterns per term: normal aliases (any case) and '='-marked acronyms (exactly as written, so 'IDs' isn't IDS)."""
+    ci = [a for a in aliases if not a.startswith("=")]
+    cs = [a[1:] for a in aliases if a.startswith("=")]
+    tail = r"(?![A-Za-z0-9])(?!\s?[12]\b)"  # 'SOC 2' / 'SOC2' audit reports aren't a SOC
+    rx_ci = re.compile(r"(?<![a-z0-9])(?:" + "|".join(re.escape(a) for a in ci) + r")(?![a-z0-9])", re.I) if ci else None
+    rx_cs = re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(re.escape(a) for a in cs) + r")" + tail) if cs else None
+    return rx_ci, rx_cs
+
+
+class _Term:
+    def __init__(self, aliases):
+        self.ci, self.cs = _compile(aliases)
+
+    def search(self, text):
+        return bool((self.ci and self.ci.search(text)) or (self.cs and self.cs.search(text)))
+
+
+_RX = {k: _Term(v) for k, v in VOCAB.items()}
+_RX["SOC 2"] = _Term(["soc 2", "soc2", "soc ii"])
+
 # words that only count where the context is about security tooling (avoid "monitoring the budget", "logs of meetings")
-_WEAK = {"Security Monitoring", "Log Analysis", "Automation", "Containment", "Proxy", "Windows", "Git", "Docker"}
+_WEAK = {"Automation", "Windows", "Git", "Docker", "Linux", "SQL", "Jira"}
 MIN_DESC = 600  # a job board's short preview can't be scored fairly
 
 
@@ -78,7 +98,7 @@ def resume_blob(resume):
         parts += [e.get("title", "")] + list(e.get("core", [])) + [f.get("text", "") if isinstance(f, dict) else str(f) for f in e.get("flex", [])]
     parts += [p.get("text", "") for p in resume.get("projects", []) or [] if isinstance(p, dict)]
     parts += list(resume.get("certifications", []) or [])
-    return " ".join(str(p) for p in parts).lower()
+    return " ".join(str(p) for p in parts)
 
 
 def resume_hash(resume):
@@ -86,10 +106,10 @@ def resume_hash(resume):
 
 
 def _terms(text, extra):
-    t = (text or "").lower()
+    t = re.sub(r"(?i)six[ -]sigma|lean sigma", " ", text or "")  # a business method, not Sigma detection rules
     found = [k for k, rx in _RX.items() if rx.search(t)]
     weak_ok = [k for k in found if k not in _WEAK or len(found) >= 6]
-    own = [k for k in extra if k not in VOCAB and re.search(r"(?<![a-z0-9])" + re.escape(k.lower()) + r"(?![a-z0-9])", t)]
+    own = [k for k in extra if k not in VOCAB and re.search(r"(?<![a-z0-9])" + re.escape(k.lower()) + r"(?![a-z0-9])", t.lower())]
     return list(dict.fromkeys(weak_ok + own))
 
 
@@ -113,7 +133,7 @@ def score(description, title, resume, extra=None, blob=None):
     asked = _terms(f"{title}\n{description}", extra)
     if len(asked) < 4:
         return {"score": None, "matched": [], "missing": [], "note": "The description names too few skills to score"}
-    have = [k for k in asked if (k in _RX and _RX[k].search(blob)) or (k not in _RX and k.lower() in blob)]
+    have = [k for k in asked if (k in _RX and _RX[k].search(blob)) or (k not in _RX and k.lower() in blob.lower())]
     missing = [k for k in asked if k not in have]
     return {"score": round(100 * len(have) / len(asked)), "matched": have, "missing": missing}
 
