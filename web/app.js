@@ -432,7 +432,9 @@ function JobList({ jobs, statuses, sel, setSel, counts, onAdd, file, loading, re
   if (f.fresh) list = list.filter((j) => !cross.applied[j.id]?.length);
   if (f.home) list = list.filter((j) => j.country === home);
   if (f.ready) list = list.filter((j) => j.resume_pdf);
-  if (where.trim()) { const w = where.trim().toLowerCase(); list = list.filter((j) => (j.location || "").toLowerCase().includes(w) || (w === "remote" && workMode(j) === "remote") || (w === "hybrid" && workMode(j) === "hybrid")); }
+  if (where.trim()) { const w = where.trim().toLowerCase(); list = list.filter((j) => (j.location || "").toLowerCase().includes(w) || (w === "remote" && workMode(j) === "remote") || (w === "hybrid" && workMode(j) === "hybrid")
+    // a city typed in still keeps remote jobs open to your country: you can do those from that city too (pick On-site to drop them)
+    || (w !== "hybrid" && workMode(j) === "remote" && j.country === home)); }
   if (q.trim()) { const s = q.trim().toLowerCase(); list = list.filter((j) => `${j.title} ${j.company}`.toLowerCase().includes(s)); }
   // counts on each Remote / Hybrid / On-site chip: what you'd see with every other filter as it is
   const byMode = { remote: 0, hybrid: 0, onsite: 0 };
@@ -447,6 +449,13 @@ function JobList({ jobs, statuses, sel, setSel, counts, onAdd, file, loading, re
     : byDay ? list.sort((a, b) => (dayLabel(a) === dayLabel(b) ? rank(b) - rank(a) : postedAt(b) - postedAt(a)))
       : list.sort((a, b) => (b.manual - a.manual) || rank(b) - rank(a));
   const toggle = (k) => setF({ ...f, [k]: !f[k] });
+  // what's narrowing the list, shown in the header so a short list is never a mystery
+  const active = [
+    f.home && ({ US: "US", AU: "Australia", IN: "India" }[home] || "Canada"), f.fresh && "new companies only", f.ready && "resume ready",
+    where.trim() && `location “${where.trim()}”`, q.trim() && `“${q.trim()}”`,
+    modes.length && modes.map((m) => MODE_LABEL[m]).join(" / "), posted && (POSTED.find(([k]) => k === posted) || [, posted])[1].toLowerCase(),
+  ].filter(Boolean);
+  const clearFilters = () => { setF({ ...f, home: false, fresh: false, ready: false }); setWhere(""); setQ(""); setModes([]); setPosted(""); };
   const newIds = new Set(jobs.filter((j) => j.first_seen === file?.updated).map((j) => j.id));
 
   return html`<section class="listpane" aria-label="Jobs">
@@ -454,7 +463,9 @@ function JobList({ jobs, statuses, sel, setSel, counts, onAdd, file, loading, re
       <div class="row"><h1>Jobs</h1>${(cfg?.profiles?.length || 0) > 1 ? html`<${ProfileTag} cfg=${cfg} id=${profile} names=${names} />` : null}<span class="spacer"></span>
         <button class="btn small" onClick=${onAdd}>Add a job</button>
         <button class="btn small" onClick=${refresh}>${loading ? "…" : "Refresh"}</button></div>
-      <div class="sub">${jobs.length} matches${file?.new_this_run ? `, ${file.new_this_run} new in the last search` : ""}</div>
+      <div class="sub">${active.length
+        ? html`Showing <b>${list.length}</b> of ${jobs.length} jobs · filters: ${active.join(", ")} · <button class="linkbtn" onClick=${clearFilters}>Clear filters</button>`
+        : html`${jobs.length} jobs${file?.new_this_run ? `, ${file.new_this_run} new in the last search` : ""}`}</div>
       <div class="search">
         <input aria-label="Search title or company" placeholder="Title or company" value=${q} onInput=${(e) => setQ(e.target.value)} />
         <input aria-label="Location" placeholder="City, province or Remote" value=${where} onInput=${(e) => setWhere(e.target.value)} />

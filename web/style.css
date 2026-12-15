@@ -595,3 +595,5 @@ details.card > summary { cursor: pointer; }
 .ats-now { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; }
 .ats-big { font-size: 30px; font-weight: 700; line-height: 1; }
 .ats-block details summary { cursor: pointer; color: var(--ink-2); font-size: 14px; }
+
+.linkbtn { background: none; border: 0; padding: 0; color: var(--teal); text-decoration: underline; cursor: pointer; font: inherit; }
