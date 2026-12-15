@@ -255,6 +255,9 @@ def main(argv=None):
         if not wd.get("urls"):
             wd["urls"] = list(shipped.get("workday_urls", shipped.get("workday_sites", [])))
     cfg["_my_years"] = cfg.get("years_experience") or years_of_experience(resume)
+    _rtext = json.dumps(resume).lower()
+    cfg["_my_certs"] = " ".join(str(c) for c in resume.get("certifications", [])).lower()
+    cfg["_speaks_french"] = bool(re.search(r"\bfrench\b|français|bilingual", " ".join(map(str, resume.get("languages", []))) + " " + _rtext))
     cfg["_ex_amazon"] = any("amazon" in (e.get("company") or "").lower() for e in resume.get("experience", []))
     # combined phrases ("A / B") are searched and matched one by one
     cfg["queries"] = sources.split_queries(cfg.get("queries", []))

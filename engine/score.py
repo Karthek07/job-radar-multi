@@ -28,6 +28,39 @@ _YEARS = re.compile(r"(?<![\d.])(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|to)\s*\d{
 _YEARS_AFTER = re.compile(r"\bexperience\b[^.\n;]{0,25}?(?<![\d.])(\d{1,2})\s*\+?\s*(?:years?|yrs?)\b", re.I)
 
 
+# requirements in the description that rule a person out, or nearly
+_FRENCH = re.compile(r"\b(bilingual|bilingue|fluen\w* in (?:both )?(?:english and )?french|french (?:is )?(?:required|mandatory|essential)|"
+                     r"(?:proficien\w*|fluen\w*) (?:in )?french|written and (?:spoken|oral) french|français)", re.I)
+_CLEARANCE = re.compile(r"\b(?:active|current|ability to obtain|must (?:have|hold|possess))?\s*(?:a |an )?(?:us |u\.s\. )?"
+                        r"(?:secret|top secret|ts/sci|ts sci|public trust)\s+(?:security )?clearance|\bus citizen(?:ship)? (?:is )?required|"
+                        r"\bmust be a (?:us|u\.s\.) citizen", re.I)
+_CERTS = ["cissp", "oscp", "cism", "cisa", "gcfa", "gcia", "gnfa", "osep", "crest", "ccnp", "ccie"]
+_CERT_REQ = re.compile(r"(required|must have|must hold|mandatory)", re.I)
+
+
+def blockers(desc, cfg):
+    """[(points, reason)] for requirements in the description the person likely doesn't meet."""
+    out = []
+    d = desc or ""
+    m = _FRENCH.search(d)
+    if m and not cfg.get("_speaks_french"):
+        around = d[max(0, m.start() - 60): m.end() + 60]
+        if re.search(r"\b(asset|prefer\w*|nice to have|plus|bonus|desir\w*|consider\w*)\b", around, re.I):
+            out.append((-3, "French is an asset"))
+        else:
+            out.append((-15, "Asks for French / bilingual"))
+    if _CLEARANCE.search(d):
+        out.append((-20, "Needs a US security clearance or citizenship"))
+    have = cfg.get("_my_certs", "")
+    for c in _CERTS:
+        for m in re.finditer(r"(?<![a-z0-9])" + c + r"(?![a-z0-9])", d, re.I):
+            around = d[max(0, m.start() - 80): m.end() + 80]
+            if c not in have and _CERT_REQ.search(around) and not re.search(r"\b(prefer|asset|nice to have|plus|bonus|desir)", around, re.I):
+                out.append((-8, f"Requires {c.upper()}"))
+                break
+    return out
+
+
 def years_required(desc):
     """The most experience a posting asks for, in years (None when it doesn't say). Ignores company boasts (over 15)."""
     nums = [int(m.group(1)) for rx in (_YEARS, _YEARS_AFTER) for m in rx.finditer(desc or "")]
@@ -197,6 +230,12 @@ def score(job, cfg):
             reasons.append(f"Asks for {need}+ yrs – well above your {mine}")
     else:
         job.pop("years_required", None)
+
+    for pts, why in blockers(job["description"], cfg):
+        x_pts += pts
+        reasons.append(why)
+    if len(desc.strip()) < 600:
+        reasons.append("Short preview only – score is from the title")
 
     total = 12 + t_pts + s_pts + d_pts + loc_pts + age_pts + x_pts
     return max(0, min(100, total)), reasons, matched
