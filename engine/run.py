@@ -32,7 +32,7 @@ import sources  # noqa: E402
 from score import score  # noqa: E402
 import importer  # noqa: E402
 import liveness  # noqa: E402
-import ats  # noqa: E402
+import ats as ats_score  # noqa: E402  (name "ats" is used for career boards below)
 import tailor as tailor_mod  # noqa: E402
 from tailor import ai_available, all_skills, interview_prep, keyword_tailor, tailor  # noqa: E402
 from util import classify_location, geocache, geocode, job_id, load_geocache, norm, now_iso, safe_url, work_mode  # noqa: E402
@@ -511,7 +511,7 @@ def main(argv=None):
         except OSError:
             pass
 
-    ats.stamp(merged.values(), resume)  # ATS keyword match of every job's full description against the resume
+    ats_score.stamp(merged.values(), resume)  # ATS keyword match of every job's full description against the resume
     jobs = sorted(merged.values(), key=lambda j: (-j["score"], j.get("posted") or ""))
     for j in jobs:
         j["work_mode"] = work_mode(j)
