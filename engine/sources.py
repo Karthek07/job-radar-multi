@@ -253,35 +253,55 @@ def ats_boards(cfg, cache, report):
 
 
 def workday(cfg, report):
-    """Big-brand career sites on Workday. Search each, then read details for postings whose title could fit."""
-    req_terms = [t.lower() for t in cfg["title_terms"]["required"]]
-    jobs, seen = [], set()
+    """Big-brand career sites on Workday (banks, insurers...). Search each with the profile's title terms,
+    then read details for postings whose title fits. Each site's outcome is recorded in the report."""
+    def norm_title(t):
+        return re.sub(r"cyber[ -]security", "cybersecurity", (t or "").lower())
+
+    req_terms = [norm_title(t) for t in cfg["title_terms"]["required"]]
+    # what to type into each site's search box: the profile's own title terms (specific), not single words like "analyst"
+    searches = list(dict.fromkeys(req_terms + ["cyber security"]))[:10] or query_words(cfg, 6)
+    hdr = {"Accept": "application/json", "Content-Type": "application/json", "Accept-Language": "en-US"}
+    jobs, seen, status = [], set(), {}
     for url in cfg.get("workday_sites", {}).get("urls", []):
         m = re.match(r"https?://([^.]+)\.(wd\d+)\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Z]{2}/)?([^/?#]+)", url)
         if not m:
+            status[url] = "not a Workday career link"
             continue
         tenant, wd, site = m.groups()
         base = f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}"
-        for q in query_words(cfg, 6):
-            d = _json(post(base + "/jobs", json_body={"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": q}))
-            for j in (d or {}).get("jobPostings", []):
+        listed = found = 0
+        err = ""
+        for q in searches:
+            r = post(base + "/jobs", json_body={"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": q}, headers=hdr)
+            if r is None or r.status_code != 200:
+                err = f"HTTP {r.status_code}" if r is not None else "no answer"
+                if r is not None and r.status_code in (400, 401, 403, 404, 422):
+                    break  # the site refuses this kind of search: no point asking again
+                continue
+            d = _json(r) or {}
+            for j in d.get("jobPostings", []):
+                listed += 1
                 path = j.get("externalPath", "")
-                title = (j.get("title") or "").lower()
+                title = norm_title(j.get("title"))
                 if path in seen or not any(t in title for t in req_terms):
                     continue
                 seen.add(path)
-                info = (_json(get(base + path)) or {}).get("jobPostingInfo", {})
+                info = (_json(get(base + path, headers={"Accept": "application/json"})) or {}).get("jobPostingInfo", {})
                 loc = info.get("location") or j.get("locationsText", "")
                 country = (info.get("country") or {}).get("descriptor", "")
                 if country and country.lower() not in loc.lower():
                     loc = f"{loc}, {country}"
+                found += 1
                 jobs.append(_job(title=j.get("title"), company=tenant.upper() if len(tenant) <= 3 else tenant.title(), location=loc,
                                  remote="remote" in (info.get("remoteType") or "").lower(),
                                  url=info.get("externalUrl") or f"https://{tenant}.{wd}.myworkdayjobs.com/{site}{path}",
                                  source="workday", source_id=path, posted=to_iso(info.get("startDate")),
                                  description=strip_html(info.get("jobDescription", ""))))
             time.sleep(0.4)
+        status[tenant] = f"{found} matching of {listed} listed" + (f" ({err})" if err else "")
     report["workday"] = len(jobs)
+    report["workday_sites"] = status
     return jobs
 
 
