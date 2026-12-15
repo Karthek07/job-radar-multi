@@ -21,6 +21,19 @@ sys.path.insert(0, HERE)
 import profiles as P  # noqa: E402
 
 
+def resume_changed(root):
+    """True when the resume was edited after the ATS scores were worked out (a quick run then updates them)."""
+    try:
+        import ats
+        with open(os.path.join(root, "profile", "resume.json")) as fh:
+            h = ats.resume_hash(json.load(fh))
+        with open(os.path.join(root, "data", "jobs.json")) as fh:
+            jobs = json.load(fh).get("jobs", [])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return any(j.get("ats_hash") != h for j in jobs[:50])
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default=REPO)
@@ -59,7 +72,7 @@ def main(argv=None):
     for p in plist:
         root = P.root_of(repo, p)
         reqs = P.pending_requests(repo, p)
-        if args.requests_only and not reqs:
+        if args.requests_only and not reqs and not resume_changed(root):
             continue
         if not P.has_resume(repo, p) and not reqs:
             print(f"== {p['name']} ({p['id']}): no resume yet, skipped")

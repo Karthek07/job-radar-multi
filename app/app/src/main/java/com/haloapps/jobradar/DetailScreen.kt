@@ -125,6 +125,27 @@ fun DetailScreen(vm: MainVM, job: Job, modifier: Modifier, onBack: () -> Unit, o
                 }
             }
 
+            Section("ATS match") {
+                val a = job.atsScore
+                if (a == null) Text(job.atsNote ?: "Not scored yet. It's worked out in the next search.", style = MaterialTheme.typography.bodyMedium)
+                else {
+                    Text("$a%", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                        color = if (a >= 80) Color(0xFF1B8A5A) else if (a >= 60) Color(0xFF0F4C5C) else Color(0xFFB7791F))
+                    Text(if (job.atsChanged) "Before: ${job.atsPrev}% → now: $a% with your updated resume"
+                        else "of the skills and tools this job's description names are on your resume",
+                        style = MaterialTheme.typography.bodyMedium)
+                    if (job.atsMissing.isNotEmpty()) {
+                        Text("Missing from your resume (${job.atsMissing.size}):", style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            job.atsMissing.forEach { AssistChip(onClick = {}, label = { Text("✗ $it", color = Color(0xFFB54708)) }) }
+                        }
+                        Text("If you have any of these, add them to your resume in your own words. The ATS score updates within a few minutes and shows before → now.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else Text("Every skill and tool this description names is on your resume.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
             Section("Why it matched") {
                 job.reasons.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
                 job.fitNotes?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp)) }

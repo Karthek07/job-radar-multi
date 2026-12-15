@@ -442,9 +442,10 @@ function JobList({ jobs, statuses, sel, setSel, counts, onAdd, file, loading, re
   if (posted) list = list.filter((j) => postedWithin(j, posted));
   // newest first, or a "posted" window picked: one group per day, best match first inside each day
   const byDay = tab !== "applied" && (f.newest || posted);
+  const rank = (j) => (f.ats ? (j.ats_score ?? -1) * 1000 + j.score : j.score);
   list = tab === "applied" ? list.sort((a, b) => (statuses[b.id]?.at || 0) - (statuses[a.id]?.at || 0))
-    : byDay ? list.sort((a, b) => (dayLabel(a) === dayLabel(b) ? b.score - a.score : postedAt(b) - postedAt(a)))
-      : list.sort((a, b) => (b.manual - a.manual) || b.score - a.score);
+    : byDay ? list.sort((a, b) => (dayLabel(a) === dayLabel(b) ? rank(b) - rank(a) : postedAt(b) - postedAt(a)))
+      : list.sort((a, b) => (b.manual - a.manual) || rank(b) - rank(a));
   const toggle = (k) => setF({ ...f, [k]: !f[k] });
   const newIds = new Set(jobs.filter((j) => j.first_seen === file?.updated).map((j) => j.id));
 
@@ -465,6 +466,7 @@ function JobList({ jobs, statuses, sel, setSel, counts, onAdd, file, loading, re
         <button class="chip" aria-pressed=${f.ready} onClick=${() => toggle("ready")}>Resume ready</button>
         <button class="chip" aria-pressed=${!!f.fresh} onClick=${() => toggle("fresh")} title="Hide jobs at companies you've applied to before">New companies only</button>
         <button class="chip" aria-pressed=${f.newest} onClick=${() => toggle("newest")}>${f.newest ? "Newest first, by day" : "Best match first"}</button>
+        <button class="chip" aria-pressed=${!!f.ats} onClick=${() => toggle("ats")} title="Sort by how many of the job's keywords are on your resume">Highest ATS first</button>
       </div>
       <div class="chips posted" role="group" aria-label="Posted">
         <span class="chiplabel">Posted</span>
@@ -494,6 +496,7 @@ function JobList({ jobs, statuses, sel, setSel, counts, onAdd, file, loading, re
               ${cross.hidden.has(j.id) ? html`<span class="tag other-profile">In ${names[cross.owner[j.id]] || cross.owner[j.id]}</span>` : null}
               ${newIds.has(j.id) ? html`<span class="tag new">New</span>` : null}
               ${j.manual ? html`<span class="tag">Added by you</span>` : null}
+              <${AtsTag} j=${j} />
               ${j.resume_pdf ? html`<span class="tag ready">${j.tailor_method === "claude" ? "AI resume" : j.tailor_method === "edited" ? "Your edits" : "Resume ready"}</span>` : null}
               <span class=${"tag mode mode-" + workMode(j)}>${MODE_LABEL[workMode(j)]}</span>
               ${j.salary ? html`<span class="tag">${j.salary}</span>` : null}
@@ -516,6 +519,27 @@ function Stats({ statuses }) {
 }
 
 // ------------------------------------------------------------------ job detail + review & edit
+
+function atsClass(n) { return n == null ? "" : n >= 80 ? " good" : n >= 60 ? " ok" : " low"; }
+
+function AtsTag({ j }) {
+  if (j.ats_score == null) return null;
+  const was = j.ats_prev != null && j.ats_prev !== j.ats_score ? ` (was ${j.ats_prev}%)` : "";
+  return html`<span class=${"tag ats" + atsClass(j.ats_score)} title="ATS keyword match: how much of what this job asks for is on your resume">ATS ${j.ats_score}%${was}</span>`;
+}
+
+function AtsBlock({ job }) {
+  const n = job.ats_score;
+  const changed = job.ats_prev != null && job.ats_prev !== n;
+  return html`<div class="block ats-block"><h3>ATS match</h3>
+    ${n == null ? html`<p class="hint">${job.ats_note || "Not scored yet. It's worked out in the next search."}</p>` : html`
+      <div class="ats-now"><span class=${"ats-big" + atsClass(n)}>${n}%</span>
+        <span>${changed ? html`<b>Before:</b> ${job.ats_prev}% → <b>now:</b> ${n}% with your updated resume` : html`of the skills and tools this job's description names are on your resume`}</span></div>
+      ${job.ats_missing?.length ? html`<p><b>Missing from your resume</b> (${job.ats_missing.length}):<br />${job.ats_missing.map((k) => html`<span class="kw miss">✗ ${k}</span>`)}</p>
+        <p class="hint">If you have any of these, add them to your resume in your own words (My profile, or upload an updated resume). The ATS score updates within a few minutes and shows before → now.</p>` : html`<p class="hint">Every skill and tool this description names is on your resume.</p>`}
+      ${job.ats_matched?.length ? html`<details><summary>On your resume (${job.ats_matched.length})</summary><p>${job.ats_matched.map((k) => html`<span class="kw">✓ ${k}</span>`)}</p></details>` : null}`}
+  </div>`;
+}
 
 function Detail({ job, resume, base, statuses, setStatus, say, setSel, cross, names, profile, exclusive }) {
   const entry = statuses[job.id];
@@ -621,6 +645,8 @@ function Detail({ job, resume, base, statuses, setStatus, say, setSel, cross, na
         <span class="hint">${job.tailor_method === "claude" ? "Written by AI from your profile." : job.tailor_method === "edited" ? "Includes your edits." : "Picked by keyword match. Add your Claude plan in Settings for AI rewriting."}</span>
       </div>
     </div>
+
+    <${AtsBlock} job=${job} />
 
     <div class="block"><h3>Why it matched</h3>
       <ul class="reasons">${(job.reasons || []).map((r) => html`<li>${r}</li>`)}</ul>

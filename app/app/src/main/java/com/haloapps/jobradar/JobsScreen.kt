@@ -287,6 +287,12 @@ fun JobCard(job: Job, entry: StatusEntry?, appliedBefore: List<Applied>, otherPr
                     }
                     if (otherProfile != null) SuggestionChip(onClick = onOpen, label = { Text("In $otherProfile", fontSize = 12.sp) })
                     if (job.manual) SuggestionChip(onClick = onOpen, label = { Text("Added by you", fontSize = 12.sp) })
+                    job.atsScore?.let { a ->
+                        SuggestionChip(onClick = onOpen, label = {
+                            Text("ATS $a%" + if (job.atsChanged) " (was ${job.atsPrev}%)" else "", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                color = if (a >= 80) Color(0xFF1B8A5A) else if (a >= 60) Color(0xFF0F4C5C) else Color(0xFFB7791F))
+                        })
+                    }
                     if (job.tailored) SuggestionChip(onClick = onOpen, label = { Text(if (job.tailorMethod == "claude") "AI resume ready" else "Resume ready", fontSize = 12.sp) })
                     SuggestionChip(onClick = onOpen, label = {
                         Text(when (job.workMode) { "remote" -> "Remote"; "hybrid" -> "Hybrid"; else -> "On-site" }, fontSize = 12.sp)

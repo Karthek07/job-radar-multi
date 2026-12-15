@@ -32,6 +32,7 @@ import sources  # noqa: E402
 from score import score  # noqa: E402
 import importer  # noqa: E402
 import liveness  # noqa: E402
+import ats  # noqa: E402
 import tailor as tailor_mod  # noqa: E402
 from tailor import ai_available, all_skills, interview_prep, keyword_tailor, tailor  # noqa: E402
 from util import classify_location, geocache, geocode, job_id, load_geocache, norm, now_iso, safe_url, work_mode  # noqa: E402
@@ -398,6 +399,8 @@ def main(argv=None):
             return False
         if j.get("tailor_method") == "edited" and j["id"] not in retailor_ids:
             return False  # the person's own edits win
+        if not cfg.get("auto_tailor", True) and not (j.get("manual") or j["id"] in retailor_ids):
+            return False  # documents only when asked for ("Tailor now") or for jobs added by hand
         important = j.get("manual") or st in TRACKED or j["id"] in retailor_ids
         if not important and j["score"] < cfg["min_score_to_tailor"]:
             return False
@@ -508,6 +511,7 @@ def main(argv=None):
         except OSError:
             pass
 
+    ats.stamp(merged.values(), resume)  # ATS keyword match of every job's full description against the resume
     jobs = sorted(merged.values(), key=lambda j: (-j["score"], j.get("posted") or ""))
     for j in jobs:
         j["work_mode"] = work_mode(j)

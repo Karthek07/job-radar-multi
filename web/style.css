@@ -586,3 +586,12 @@ details.card > summary { cursor: pointer; }
 .dayhead { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; padding: 6px 16px; font-size: 12px; font-weight: 700;
   text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); background: var(--mist); border-bottom: 1px solid var(--line); }
 .dayhead span { font-weight: 600; color: var(--ink-3); }
+
+/* ATS keyword match */
+.tag.ats { font-weight: 600; }
+.tag.ats.good, .ats-big.good { color: var(--good); }
+.tag.ats.ok, .ats-big.ok { color: var(--teal); }
+.tag.ats.low, .ats-big.low { color: var(--warn); }
+.ats-now { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; }
+.ats-big { font-size: 30px; font-weight: 700; line-height: 1; }
+.ats-block details summary { cursor: pointer; color: var(--ink-2); font-size: 14px; }
