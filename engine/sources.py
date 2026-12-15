@@ -260,7 +260,18 @@ def workday(cfg, report):
 
     req_terms = [norm_title(t) for t in cfg["title_terms"]["required"]]
     # what to type into each site's search box: the profile's own title terms (specific), not single words like "analyst"
-    searches = list(dict.fromkeys(req_terms + ["cyber security"]))[:10] or query_words(cfg, 6)
+    # Workday limits how fast one visitor may ask (HTTP 429), so: few searches, slow pace, wait and retry when told to
+    searches = list(dict.fromkeys(req_terms[:4] + ["cyber security"]))[:5] or query_words(cfg, 4)
+
+    def ask(fn, *a, **k):
+        for wait in (0, 20, 45):
+            if wait:
+                time.sleep(wait)
+            r = fn(*a, **k)
+            if r is None or r.status_code != 429:
+                time.sleep(1.5)
+                return r
+        return r
     hdr = {"Accept": "application/json", "Content-Type": "application/json", "Accept-Language": "en-US"}
     jobs, seen, status = [], set(), {}
     for url in cfg.get("workday_sites", {}).get("urls", []):
@@ -273,10 +284,10 @@ def workday(cfg, report):
         listed = found = 0
         err = ""
         for q in searches:
-            r = post(base + "/jobs", json_body={"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": q}, headers=hdr)
+            r = ask(post, base + "/jobs", json_body={"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": q}, headers=hdr)
             if r is None or r.status_code != 200:
                 err = f"HTTP {r.status_code}" if r is not None else "no answer"
-                if r is not None and r.status_code in (400, 401, 403, 404, 422):
+                if r is not None and r.status_code in (400, 401, 403, 404, 422, 429):
                     break  # the site refuses this kind of search: no point asking again
                 continue
             d = _json(r) or {}
@@ -287,7 +298,7 @@ def workday(cfg, report):
                 if path in seen or not any(t in title for t in req_terms):
                     continue
                 seen.add(path)
-                info = (_json(get(base + path, headers={"Accept": "application/json"})) or {}).get("jobPostingInfo", {})
+                info = (_json(ask(get, base + path, headers={"Accept": "application/json"})) or {}).get("jobPostingInfo", {})
                 loc = info.get("location") or j.get("locationsText", "")
                 country = (info.get("country") or {}).get("descriptor", "")
                 if country and country.lower() not in loc.lower():
@@ -298,7 +309,6 @@ def workday(cfg, report):
                                  url=info.get("externalUrl") or f"https://{tenant}.{wd}.myworkdayjobs.com/{site}{path}",
                                  source="workday", source_id=path, posted=to_iso(info.get("startDate")),
                                  description=strip_html(info.get("jobDescription", ""))))
-            time.sleep(0.4)
         status[tenant] = f"{found} matching of {listed} listed" + (f" ({err})" if err else "")
     report["workday"] = len(jobs)
     report["workday_sites"] = status
