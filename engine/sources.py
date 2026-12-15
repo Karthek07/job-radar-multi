@@ -274,7 +274,14 @@ def workday(cfg, report):
         return r
     hdr = {"Accept": "application/json", "Content-Type": "application/json", "Accept-Language": "en-US"}
     jobs, seen, status = [], set(), {}
-    for url in cfg.get("workday_sites", {}).get("urls", []):
+    urls = cfg.get("workday_sites", {}).get("urls", [])
+    # Workday stops answering a busy visitor after ~2 sites, so each search takes the next 2 sites in turn
+    # (a new pair every 3 hours: with 8 sites each one is checked about twice a day; found jobs stay listed meanwhile)
+    per_run = cfg.get("workday_sites", {}).get("per_run", 2)
+    if len(urls) > per_run:
+        start = (int(time.time() // 10800) * per_run) % len(urls)
+        urls = (urls + urls)[start:start + per_run]
+    for url in urls:
         m = re.match(r"https?://([^.]+)\.(wd\d+)\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Z]{2}/)?([^/?#]+)", url)
         if not m:
             status[url] = "not a Workday career link"
