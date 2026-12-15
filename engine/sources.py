@@ -133,10 +133,35 @@ def query_words(cfg, n=8):
 
 # ---------------------------------------------------------------- ATS boards (no key)
 
+# set by ats_boards() for this run: does a job title fit the person's search? (same rule the score uses first)
+_TITLE_OK = None
+
+
+def title_filter(cfg):
+    """A cheap title check matching score.py's first filter, so boards can skip reading jobs that would be dropped anyway."""
+    required = [t.lower() for t in (cfg.get("title_terms", {}).get("required") or cfg.get("_auto_required") or [])]
+    queries = [q.lower() for q in cfg.get("queries", [])]
+    if not required:
+        return None
+    rx = [re.compile(r"(?<![a-z0-9])" + re.escape(t) + r"(?![a-z0-9])") for t in required + queries]
+
+    def ok(title):
+        t = re.sub(r"cyber[ -]security", "cybersecurity", (title or "").lower())
+        return any(r.search(t) for r in rx)
+    return ok
+
+
 def greenhouse(slug):
-    d = _json(get(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs", params={"content": "true"}))
+    # the list without descriptions is small; descriptions are fetched only for titles that could match
+    d = _json(get(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs", params={"content": "false" if _TITLE_OK else "true"}))
     if not d or "jobs" not in d:
         return None
+    if _TITLE_OK:
+        keep = [j for j in d["jobs"] if _TITLE_OK(j.get("title"))]
+        for j in keep:
+            full = _json(get(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs/{j.get('id')}")) or {}
+            j["content"] = full.get("content", "")
+        d["jobs"] = keep
     name = slug
     meta = _json(get(f"https://boards-api.greenhouse.io/v1/boards/{slug}"))
     if meta and meta.get("name"):
@@ -221,6 +246,8 @@ ATS = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby, "workable": wor
 def ats_boards(cfg, cache, report):
     """Check every candidate company on every ATS; remember which exist so later runs are fast."""
     from concurrent.futures import ThreadPoolExecutor
+    global _TITLE_OK
+    _TITLE_OK = title_filter(cfg)
 
     jobs = []
     today = datetime.now(timezone.utc)
@@ -707,15 +734,39 @@ def source_on(cfg, name):
 SHARED_SOURCES = [remoteok, weworkremotely, workingnomads, workday]
 
 
+def _timed(name, call, report):
+    """Run one source; never let it kill the run. Returns (jobs, its own report entries, seconds)."""
+    own, t = {}, time.time()
+    try:
+        got = call(own) or []
+    except Exception as e:  # noqa: BLE001
+        own[name] = f"error: {e!r}"[:200]
+        got = []
+    return got, own, round(time.time() - t)
+
+
+def _run_parallel(tasks, report, jobs):
+    """tasks: [(name, fn(report) -> jobs)]. Different websites, so they run at the same time;
+    the search then takes about as long as its slowest source instead of all of them added up."""
+    from concurrent.futures import ThreadPoolExecutor
+    timing = report.setdefault("seconds", {})
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for name, (got, own, secs) in zip([n for n, _ in tasks], pool.map(lambda t: _timed(t[0], t[1], report), tasks)):
+            jobs.extend(got)
+            report.update(own)
+            timing[name] = secs
+    slow = sorted(timing.items(), key=lambda kv: -kv[1])[:5]
+    print("slowest sources: " + ", ".join(f"{k} {v}s" for k, v in slow), flush=True)
+
+
 def _run_sources(fns, cfg, report, jobs):
+    tasks = []
     for fn in fns:
         if not source_on(cfg, fn.__name__):
             report[fn.__name__] = "off"
             continue
-        try:
-            jobs.extend(fn(cfg, report))
-        except Exception as e:  # never let one source kill the run
-            report[fn.__name__] = f"error: {e!r}"[:200]
+        tasks.append((fn.__name__, lambda r, fn=fn: fn(cfg, r)))
+    _run_parallel(tasks, report, jobs)
 
 
 def fetch_user(cfg, state):
@@ -747,7 +798,20 @@ def fetch_shared(cfg, cache):
 
 
 def fetch_all(cfg, cache, state):
-    jobs, report = fetch_user(cfg, state)
-    more, r2 = fetch_shared(cfg, cache)
-    report.update(r2)
-    return jobs + more, report
+    """Every source at once (see _run_parallel)."""
+    report, jobs, tasks = {}, [], []
+    if source_on(cfg, "jsearch"):
+        tasks.append(("jsearch", lambda r: jsearch(cfg, r, state)))
+    else:
+        report["jsearch"] = "off"
+    for fn in BOARD_SOURCES:
+        if source_on(cfg, fn.__name__):
+            tasks.append((fn.__name__, lambda r, fn=fn: fn(cfg, r)))
+        else:
+            report[fn.__name__] = "off"
+    if source_on(cfg, "company_boards"):
+        tasks.append(("company_boards", lambda r: ats_boards(cfg, cache, r)))
+    else:
+        report["company_boards"] = "off"
+    _run_parallel(tasks, report, jobs)
+    return jobs, report
