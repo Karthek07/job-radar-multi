@@ -22,6 +22,19 @@ GHOST = re.compile(r"\blmia\b|labour market impact assessment|temporary foreign 
 AMAZON_INTERNAL_TITLE = re.compile(r"account manager|vendor manager|category manager|marketplace|seller|retail|advertis|business development|program manager", re.I)
 
 
+# "5+ years of experience", "minimum of 7 years' relevant experience", "8-10 years in security operations", "experience: 6 years"
+_YEARS = re.compile(r"(?<![\d.])(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|to)\s*\d{1,2}\s*\+?\s*)?(?:years?|yrs?)(?:'|’)?\b"
+                    r"(?=[^.\n;]{0,70}?\b(?:experience|exp\b|working in|work in|in (?:a |an )?(?:soc|security|cyber|it|information)))", re.I)
+_YEARS_AFTER = re.compile(r"\bexperience\b[^.\n;]{0,25}?(?<![\d.])(\d{1,2})\s*\+?\s*(?:years?|yrs?)\b", re.I)
+
+
+def years_required(desc):
+    """The most experience a posting asks for, in years (None when it doesn't say). Ignores company boasts (over 15)."""
+    nums = [int(m.group(1)) for rx in (_YEARS, _YEARS_AFTER) for m in rx.finditer(desc or "")]
+    nums = [n for n in nums if 1 <= n <= 15]
+    return max(nums) if nums else None
+
+
 def _has(text, term):
     return re.search(r"(?<![a-z0-9])" + re.escape(term) + r"(?![a-z0-9])", text) is not None
 
@@ -166,5 +179,24 @@ def score(job, cfg):
         if nums and max(nums) < floor:
             return None
 
-    total = 12 + t_pts + s_pts + d_pts + loc_pts + age_pts
+    # ---- experience asked for vs. yours
+    x_pts = 0
+    mine = cfg.get("_my_years")
+    need = years_required(job["description"]) if mine else None
+    if need is not None:
+        job["years_required"] = need
+        gap = need - mine
+        if gap <= 0:
+            x_pts = 4
+            reasons.append(f"Asks for {need}+ yrs – you have {mine}")
+        elif gap <= 2:
+            x_pts = -8
+            reasons.append(f"Asks for {need}+ yrs – you have {mine}")
+        else:
+            x_pts = -25
+            reasons.append(f"Asks for {need}+ yrs – well above your {mine}")
+    else:
+        job.pop("years_required", None)
+
+    total = 12 + t_pts + s_pts + d_pts + loc_pts + age_pts + x_pts
     return max(0, min(100, total)), reasons, matched

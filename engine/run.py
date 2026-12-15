@@ -142,6 +142,19 @@ def base_job(resume):
     return {"title": title, "company": "", "description": " ".join(all_skills(resume)[:25])}
 
 
+def years_of_experience(resume):
+    """Whole years since the earliest role on the resume (dates like 08/2021 or 2021), or None."""
+    years = []
+    for e in resume.get("experience", []):
+        m = re.search(r"(?:(\d{1,2})/)?((?:19|20)\d\d)", str(e.get("start") or ""))
+        if m:
+            years.append(int(m.group(2)) + (int(m.group(1) or 1) - 1) / 12)
+    if not years:
+        return None
+    now = datetime.now(timezone.utc)
+    return max(0, int(now.year + (now.month - 1) / 12 - min(years)))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--fixtures")
@@ -241,6 +254,7 @@ def main(argv=None):
         wd = cfg.setdefault("workday_sites", {})
         if not wd.get("urls"):
             wd["urls"] = list(shipped.get("workday_urls", shipped.get("workday_sites", [])))
+    cfg["_my_years"] = cfg.get("years_experience") or years_of_experience(resume)
     cfg["_ex_amazon"] = any("amazon" in (e.get("company") or "").lower() for e in resume.get("experience", []))
     # combined phrases ("A / B") are searched and matched one by one
     cfg["queries"] = sources.split_queries(cfg.get("queries", []))
