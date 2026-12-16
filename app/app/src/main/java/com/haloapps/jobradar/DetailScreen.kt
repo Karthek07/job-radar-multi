@@ -134,6 +134,7 @@ fun DetailScreen(vm: MainVM, job: Job, modifier: Modifier, onBack: () -> Unit, o
                     Text(if (job.atsChanged) "Before: ${job.atsPrev}% → now: $a% with your updated resume"
                         else "of the skills and tools this job's description names are on your resume",
                         style = MaterialTheme.typography.bodyMedium)
+                    job.atsNote?.let { Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = Color(0xFFB54708), modifier = Modifier.padding(top = 4.dp)) }
                     if (job.atsMissing.isNotEmpty()) {
                         Text("Missing from your resume (${job.atsMissing.size}):", style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))

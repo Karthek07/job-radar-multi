@@ -124,7 +124,25 @@ def own_skill_terms(resume):
     return out
 
 
-def score(description, title, resume, extra=None, blob=None):
+# the kind of job a title names (its role), as ATS tools compare it with the titles on the resume
+ROLES = ["analyst", "engineer", "responder", "hunter", "specialist", "consultant", "architect", "administrator", "developer",
+         "manager", "director", "lead", "marketing", "sales", "product", "recruiter", "auditor", "officer", "advisor", "technician",
+         "scientist", "researcher", "tester", "coordinator", "account", "partner", "support"]
+_ROLE_RX = {r: re.compile(r"(?<![a-z])" + r + r"s?(?![a-z])", re.I) for r in ROLES}
+ROLE_FACTOR = 0.6  # skills match, but a different kind of job (e.g. marketing a security product)
+
+
+def roles_in(text):
+    return {r for r, rx in _ROLE_RX.items() if rx.search(text or "")}
+
+
+def my_roles(resume, queries=()):
+    """Roles the person has held or is aiming for: resume titles, headlines and search titles."""
+    texts = [e.get("title", "") for e in resume.get("experience", [])] + list(resume.get("headlines", []) or []) + list(queries)
+    return set().union(*[roles_in(t) for t in texts]) if texts else set()
+
+
+def score(description, title, resume, extra=None, blob=None, mine=None):
     """{'score': 0-100 or None, 'matched': [...], 'missing': [...]}"""
     if len((description or "").strip()) < MIN_DESC:
         return {"score": None, "matched": [], "missing": [], "note": "Only a short preview of this job – open the posting or paste the full description"}
@@ -135,19 +153,27 @@ def score(description, title, resume, extra=None, blob=None):
         return {"score": None, "matched": [], "missing": [], "note": "The description names too few skills to score"}
     have = [k for k in asked if (k in _RX and _RX[k].search(blob)) or (k not in _RX and k.lower() in blob.lower())]
     missing = [k for k in asked if k not in have]
-    return {"score": round(100 * len(have) / len(asked)), "matched": have, "missing": missing}
+    pct = 100 * len(have) / len(asked)
+    out = {"score": round(pct), "matched": have, "missing": missing}
+    job_roles = roles_in(title) - {"lead", "support"}
+    mine = mine if mine is not None else my_roles(resume)
+    if job_roles and mine and not (job_roles & mine):
+        out["score"] = round(pct * ROLE_FACTOR)
+        out["title_mismatch"] = f"Job title ({title.strip()}) doesn't match your experience or target roles – skills alone would be {round(pct)}%"
+    return out
 
 
-def stamp(jobs, resume):
+def stamp(jobs, resume, queries=()):
     """Add ats_score / ats_matched / ats_missing to every job; keep the score from the previous resume as ats_prev."""
     h, blob, extra = resume_hash(resume), resume_blob(resume), own_skill_terms(resume)
+    mine = my_roles(resume, queries)
     for j in jobs:
-        r = score(j.get("description", ""), j.get("title", ""), resume, extra, blob)
+        r = score(j.get("description", ""), j.get("title", ""), resume, extra, blob, mine)
         if j.get("ats_hash") and j.get("ats_hash") != h and j.get("ats_score") is not None:
             j["ats_prev"] = j["ats_score"]  # what this job scored against the resume before the latest change
         j["ats_score"], j["ats_matched"], j["ats_missing"], j["ats_hash"] = r["score"], r["matched"], r["missing"], h
-        if r.get("note"):
-            j["ats_note"] = r["note"]
+        if r.get("note") or r.get("title_mismatch"):
+            j["ats_note"] = r.get("note") or r["title_mismatch"]
         else:
             j.pop("ats_note", None)
     return h

@@ -597,3 +597,4 @@ details.card > summary { cursor: pointer; }
 .ats-block details summary { cursor: pointer; color: var(--ink-2); font-size: 14px; }
 
 .linkbtn { background: none; border: 0; padding: 0; color: var(--teal); text-decoration: underline; cursor: pointer; font: inherit; }
+.hint.warn { color: var(--warn); }

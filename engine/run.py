@@ -511,7 +511,7 @@ def main(argv=None):
         except OSError:
             pass
 
-    ats_score.stamp(merged.values(), resume)  # ATS keyword match of every job's full description against the resume
+    ats_score.stamp(merged.values(), resume, cfg.get("queries", []))  # ATS keyword match of every job's full description against the resume
     jobs = sorted(merged.values(), key=lambda j: (-j["score"], j.get("posted") or ""))
     for j in jobs:
         j["work_mode"] = work_mode(j)

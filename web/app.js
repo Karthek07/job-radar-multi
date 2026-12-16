@@ -546,6 +546,7 @@ function AtsBlock({ job }) {
     ${n == null ? html`<p class="hint">${job.ats_note || "Not scored yet. It's worked out in the next search."}</p>` : html`
       <div class="ats-now"><span class=${"ats-big" + atsClass(n)}>${n}%</span>
         <span>${changed ? html`<b>Before:</b> ${job.ats_prev}% → <b>now:</b> ${n}% with your updated resume` : html`of the skills and tools this job's description names are on your resume`}</span></div>
+      ${job.ats_note ? html`<p class="hint warn">⚠ ${job.ats_note}</p>` : null}
       ${job.ats_missing?.length ? html`<p><b>Missing from your resume</b> (${job.ats_missing.length}):<br />${job.ats_missing.map((k) => html`<span class="kw miss">✗ ${k}</span>`)}</p>
         <p class="hint">If you have any of these, add them to your resume in your own words (My profile, or upload an updated resume). The ATS score updates within a few minutes and shows before → now.</p>` : html`<p class="hint">Every skill and tool this description names is on your resume.</p>`}
       ${job.ats_matched?.length ? html`<details><summary>On your resume (${job.ats_matched.length})</summary><p>${job.ats_matched.map((k) => html`<span class="kw">✓ ${k}</span>`)}</p></details>` : null}`}
