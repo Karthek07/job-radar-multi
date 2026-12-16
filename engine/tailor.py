@@ -113,6 +113,52 @@ def keyword_tailor(job, resume, cfg):
     }
 
 
+MAX_SKILLS = 24
+
+
+def cover_asked_skills(t, job, resume):
+    """Make sure the document shows every skill the job asks for that the person really has.
+
+    Only adds exact entries of the master skill list, or swaps in one of the person's own optional bullets. Nothing is invented.
+    """
+    import ats
+    asked = ats.asked_terms(job.get("description", ""), job.get("title", ""), resume)
+    master = all_skills(resume)
+
+    def absent():
+        blob = ats.doc_blob(t, resume)
+        return [k for k in asked if not ats.owned(k, blob)]
+
+    need = []
+    for k in absent():
+        s = next((s for s in master if ats.owned(k, s)), None)
+        if s and s not in need:
+            need.append(s)
+    if need:
+        wanted = [s for s in t["skills"] if any(ats.owned(k, s) for k in asked)]
+        rest = [s for s in t["skills"] if s not in wanted]
+        keep = list(dict.fromkeys(wanted + need))[:MAX_SKILLS]
+        t["skills"] = keep + rest[: max(0, 18 - len(keep))]
+    # terms that only appear in an optional bullet: swap it for a bullet that adds nothing this job asks for
+    flex = {e["id"]: [f["text"] for f in e["flex"]] for e in resume["experience"]}
+    core = {e["id"]: len(e["core"]) for e in resume["experience"]}
+    for k in absent():
+        for e in t["experience"]:
+            new = next((b for b in flex.get(e["id"], []) if ats.owned(k, b) and b not in e["bullets"]), None)
+            if not new:
+                continue
+            have = len(asked) - len(absent())
+            old = list(e["bullets"])
+            for i in range(len(old) - 1, core[e["id"]] - 1, -1):
+                e["bullets"] = old[:i] + [new] + old[i + 1:]
+                if len(asked) - len(absent()) > have:
+                    break
+                e["bullets"] = old
+            if e["bullets"] != old:
+                break
+    return t
+
+
 def default_cover_letter(job, resume):
     """No-AI cover letter: the profile's own template if it has one, else built from its strongest facts."""
     company = job.get("company") or "your team"
@@ -367,5 +413,6 @@ def validate(raw, job, resume):
 def tailor(job, resume, cfg, use_claude=True):
     raw = claude_tailor(job, resume, cfg) if use_claude else None
     result = validate(raw, job, resume) if raw else keyword_tailor(job, resume, cfg)
+    result = cover_asked_skills(result, job, resume)
     result["keywords_matched"], result["keywords_missing"] = keywords_report(job, resume, cfg)
     return result

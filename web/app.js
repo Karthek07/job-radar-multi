@@ -535,21 +535,24 @@ function atsClass(n) { return n == null ? "" : n >= 80 ? " good" : n >= 60 ? " o
 
 function AtsTag({ j }) {
   if (j.ats_score == null) return null;
-  const was = j.ats_prev != null && j.ats_prev !== j.ats_score ? ` (was ${j.ats_prev}%)` : "";
-  return html`<span class=${"tag ats" + atsClass(j.ats_score)} title="ATS keyword match: how much of what this job asks for is on your resume">ATS ${j.ats_score}%${was}</span>`;
+  const both = j.ats_prev != null;
+  return html`<span class=${"tag ats" + atsClass(j.ats_score)} title=${both ? `ATS keyword match: standard resume ${j.ats_prev}%, ${j.ats_ready ? "your tailored resume" : "expected once tailored"} ${j.ats_score}%` : "ATS keyword match"}>ATS ${both ? `${j.ats_prev}% → ` : ""}${j.ats_score}%</span>`;
 }
 
 function AtsBlock({ job }) {
   const n = job.ats_score;
-  const changed = job.ats_prev != null && job.ats_prev !== n;
+  const both = job.ats_prev != null;
   return html`<div class="block ats-block"><h3>ATS match</h3>
     ${n == null ? html`<p class="hint">${job.ats_note || "Not scored yet. It's worked out in the next search."}</p>` : html`
       <div class="ats-now"><span class=${"ats-big" + atsClass(n)}>${n}%</span>
-        <span>${changed ? html`<b>Before:</b> ${job.ats_prev}% → <b>now:</b> ${n}% with your updated resume` : html`of the skills and tools this job's description names are on your resume`}</span></div>
+        <span>${both ? html`<b>Before:</b> ${job.ats_prev}% with your standard resume<br /><b>After:</b> ${n}% ${job.ats_ready ? "with your resume tailored to this job" : "expected once tailored"}` : html`of the skills and tools this job's description names are on your resume`}</span></div>
+      ${both && !job.ats_ready ? html`<p class="hint warn">Not tailored yet: applying now sends your standard resume (${job.ats_prev}%). Press Tailor now first.</p>` : null}
+      ${job.ats_added?.length ? html`<p><b>Added by tailoring</b> (${job.ats_added.length}):<br />${job.ats_added.map((k) => html`<span class="kw">+ ${k}</span>`)}</p>` : null}
+      ${job.ats_dropped?.length ? html`<p><b>In your profile, but not on this version</b> (${job.ats_dropped.length}):<br />${job.ats_dropped.map((k) => html`<span class="kw miss">${k}</span>`)}</p>` : null}
       ${job.ats_note ? html`<p class="hint warn">⚠ ${job.ats_note}</p>` : null}
-      ${job.ats_missing?.length ? html`<p><b>Missing from your resume</b> (${job.ats_missing.length}):<br />${job.ats_missing.map((k) => html`<span class="kw miss">✗ ${k}</span>`)}</p>
-        <p class="hint">If you have any of these, add them to your resume in your own words (My profile, or upload an updated resume). The ATS score updates within a few minutes and shows before → now.</p>` : html`<p class="hint">Every skill and tool this description names is on your resume.</p>`}
-      ${job.ats_matched?.length ? html`<details><summary>On your resume (${job.ats_matched.length})</summary><p>${job.ats_matched.map((k) => html`<span class="kw">✓ ${k}</span>`)}</p></details>` : null}`}
+      ${job.ats_missing?.length ? html`<p><b>Not in your profile</b> (${job.ats_missing.length}):<br />${job.ats_missing.map((k) => html`<span class="kw miss">✗ ${k}</span>`)}</p>
+        <p class="hint">If you have any of these, add them to your resume in your own words (My profile, or upload an updated resume). The ATS score updates within a few minutes.</p>` : html`<p class="hint">Every skill and tool this description names is in your profile.</p>`}
+      ${job.ats_matched?.length ? html`<details><summary>On ${both && !job.ats_ready ? "the tailored" : "this"} resume (${job.ats_matched.length})</summary><p>${job.ats_matched.map((k) => html`<span class="kw">✓ ${k}</span>`)}</p></details>` : null}`}
   </div>`;
 }
 

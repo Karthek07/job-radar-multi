@@ -32,10 +32,11 @@ export function resumePdf(t, resume) {
   if (t.summary) { section("Summary"); para(t.summary); }
   if (t.skills?.length) { section("Core skills"); para(t.skills.join("  •  ")); }
 
-  const roles = Object.fromEntries((resume.experience || []).map((e) => [e.id, e]));
+  const key = (id) => String(id || "").toLowerCase().replace(/[^a-z0-9]/g, ""); // "cifinancial" = "ci-financial": never drop a job
+  const roles = Object.fromEntries((resume.experience || []).map((e) => [key(e.id), e]));
   if (t.experience?.length) section("Professional experience");
   for (const e of t.experience || []) {
-    const r = roles[e.id]; if (!r) continue;
+    const r = roles[key(e.id)]; if (!r) continue;
     need(30);
     doc.setFont("helvetica", "bold"); doc.setFontSize(9.8); doc.setTextColor(17, 17, 17);
     doc.text(r.title || "", M, y);

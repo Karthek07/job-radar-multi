@@ -289,7 +289,7 @@ fun JobCard(job: Job, entry: StatusEntry?, appliedBefore: List<Applied>, otherPr
                     if (job.manual) SuggestionChip(onClick = onOpen, label = { Text("Added by you", fontSize = 12.sp) })
                     job.atsScore?.let { a ->
                         SuggestionChip(onClick = onOpen, label = {
-                            Text("ATS $a%" + if (job.atsChanged) " (was ${job.atsPrev}%)" else "", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            Text(if (job.atsBoth) "ATS ${job.atsPrev}% → $a%" else "ATS $a%", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                                 color = if (a >= 80) Color(0xFF1B8A5A) else if (a >= 60) Color(0xFF0F4C5C) else Color(0xFFB7791F))
                         })
                     }

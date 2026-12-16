@@ -131,19 +131,25 @@ fun DetailScreen(vm: MainVM, job: Job, modifier: Modifier, onBack: () -> Unit, o
                 else {
                     Text("$a%", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
                         color = if (a >= 80) Color(0xFF1B8A5A) else if (a >= 60) Color(0xFF0F4C5C) else Color(0xFFB7791F))
-                    Text(if (job.atsChanged) "Before: ${job.atsPrev}% → now: $a% with your updated resume"
+                    Text(if (job.atsBoth) "Before: ${job.atsPrev}% with your standard resume\nAfter: $a% " + (if (job.atsReady) "with your resume tailored to this job" else "expected once tailored")
                         else "of the skills and tools this job's description names are on your resume",
                         style = MaterialTheme.typography.bodyMedium)
                     job.atsNote?.let { Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = Color(0xFFB54708), modifier = Modifier.padding(top = 4.dp)) }
+                    if (job.atsBoth && !job.atsReady) Text("Not tailored yet: applying now sends your standard resume (${job.atsPrev}%). Tap Tailor now first.",
+                        style = MaterialTheme.typography.bodySmall, color = Color(0xFFB54708), modifier = Modifier.padding(top = 4.dp))
+                    if (job.atsAdded.isNotEmpty()) Text("Added by tailoring: " + job.atsAdded.joinToString(", "),
+                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+                    if (job.atsDropped.isNotEmpty()) Text("In your profile, but not on this version: " + job.atsDropped.joinToString(", "),
+                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
                     if (job.atsMissing.isNotEmpty()) {
-                        Text("Missing from your resume (${job.atsMissing.size}):", style = MaterialTheme.typography.bodyMedium,
+                        Text("Not in your profile (${job.atsMissing.size}):", style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             job.atsMissing.forEach { AssistChip(onClick = {}, label = { Text("✗ $it", color = Color(0xFFB54708)) }) }
                         }
-                        Text("If you have any of these, add them to your resume in your own words. The ATS score updates within a few minutes and shows before → now.",
+                        Text("If you have any of these, add them to your resume in your own words. The ATS score updates within a few minutes.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else Text("Every skill and tool this description names is on your resume.", style = MaterialTheme.typography.bodySmall)
+                    } else Text("Every skill and tool this description names is in your profile.", style = MaterialTheme.typography.bodySmall)
                 }
             }
 

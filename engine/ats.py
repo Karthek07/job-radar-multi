@@ -3,6 +3,10 @@
 Reads the whole description, finds the skills, tools, frameworks and certifications it names (from a broad
 vocabulary plus the person's own resume skills), and checks which of those the resume mentions.
 Score = share of the job's terms found on the resume. No AI involved.
+
+Every job gets two scores, each read from the words of the document that would really be sent:
+  before = the standard resume (what goes out when the job isn't tailored)
+  after  = the resume tailored to the job: the saved one, or a preview of it (free keyword tailoring) when none exists yet
 """
 import hashlib
 import json
@@ -90,13 +94,33 @@ _WEAK = {"Automation", "Windows", "Git", "Docker", "Linux", "SQL", "Jira"}
 MIN_DESC = 600  # a job board's short preview can't be scored fairly
 
 
+def _headlines(resume):
+    h = resume.get("headlines") or []
+    return [str(x) for x in (h.values() if isinstance(h, dict) else h) if x]
+
+
 def resume_blob(resume):
-    parts = [resume.get("summary_base", ""), " ".join(resume.get("summary_facts", []) or []), " ".join(resume.get("headlines", []) or [])]
+    """Everything on the master resume (more than fits on any one document that is sent)."""
+    parts = [resume.get("summary_base", ""), " ".join(resume.get("summary_facts", []) or []), " ".join(_headlines(resume))]
     for g in (resume.get("skills") or {}).values():
         parts += list(g)
     for e in resume.get("experience", []):
         parts += [e.get("title", "")] + list(e.get("core", [])) + [f.get("text", "") if isinstance(f, dict) else str(f) for f in e.get("flex", [])]
     parts += [p.get("text", "") for p in resume.get("projects", []) or [] if isinstance(p, dict)]
+    parts += list(resume.get("certifications", []) or [])
+    return " ".join(str(p) for p in parts)
+
+
+def doc_blob(t, resume):
+    """The words printed on one resume document (same parts as render.py and web/pdf.js)."""
+    def key(i):
+        return re.sub(r"[^a-z0-9]", "", str(i or "").lower())
+    titles = {key(e.get("id")): e.get("title", "") for e in resume.get("experience", [])}
+    parts = [t.get("headline", ""), t.get("summary", "")] + list(t.get("skills", []) or [])
+    for e in t.get("experience", []) or []:
+        if key(e.get("id")) in titles:
+            parts += [titles[key(e.get("id"))]] + list(e.get("bullets", []) or [])
+    parts += [p.get("text", "") for p in resume.get("projects", []) or [] if isinstance(p, dict) and p.get("name") in (t.get("projects") or [])]
     parts += list(resume.get("certifications", []) or [])
     return " ".join(str(p) for p in parts)
 
@@ -109,7 +133,8 @@ def _terms(text, extra):
     t = re.sub(r"(?i)six[ -]sigma|lean sigma", " ", text or "")  # a business method, not Sigma detection rules
     found = [k for k, rx in _RX.items() if rx.search(t)]
     weak_ok = [k for k in found if k not in _WEAK or len(found) >= 6]
-    own = [k for k in extra if k not in VOCAB and re.search(r"(?<![a-z0-9])" + re.escape(k.lower()) + r"(?![a-z0-9])", t.lower())]
+    # own skills that only repeat a term above ("IBM QRadar" = QRadar) would count twice
+    own = [k for k in extra if k not in VOCAB and not any(_RX[f].search(k) for f in found) and re.search(r"(?<![a-z0-9])" + re.escape(k.lower()) + r"(?![a-z0-9])", t.lower())]
     return list(dict.fromkeys(weak_ok + own))
 
 
@@ -129,17 +154,28 @@ ROLES = ["analyst", "engineer", "responder", "hunter", "specialist", "consultant
          "manager", "director", "lead", "marketing", "sales", "product", "recruiter", "auditor", "officer", "advisor", "technician",
          "scientist", "researcher", "tester", "coordinator", "account", "partner", "support"]
 _ROLE_RX = {r: re.compile(r"(?<![a-z])" + r + r"s?(?![a-z])", re.I) for r in ROLES}
+SAME_ROLE = {"specialist": "analyst"}  # "Cybersecurity Specialist" is the same kind of job as "Cybersecurity Analyst"
+_OTHER_FIELD = re.compile(r"(?<![a-z])(marketing|sales|recruiters?|recruitment|account (?:manager|executive)|product (?:manager|owner))(?![a-z])", re.I)
 ROLE_FACTOR = 0.6  # skills match, but a different kind of job (e.g. marketing a security product)
 
 
 def roles_in(text):
-    return {r for r, rx in _ROLE_RX.items() if rx.search(text or "")}
+    return {SAME_ROLE.get(r, r) for r, rx in _ROLE_RX.items() if rx.search(text or "")}
 
 
 def my_roles(resume, queries=()):
     """Roles the person has held or is aiming for: resume titles, headlines and search titles."""
-    texts = [e.get("title", "") for e in resume.get("experience", [])] + list(resume.get("headlines", []) or []) + list(queries)
+    texts = [e.get("title", "") for e in resume.get("experience", [])] + _headlines(resume) + list(queries)
     return set().union(*[roles_in(t) for t in texts]) if texts else set()
+
+
+def owned(term, blob):
+    return _RX[term].search(blob) if term in _RX else bool(re.search(r"(?<![a-z0-9])" + re.escape(term.lower()) + r"(?![a-z0-9])", blob.lower()))
+
+
+def asked_terms(description, title, resume, extra=None):
+    """The skills and tools a job names."""
+    return _terms(f"{title}\n{description}", extra if extra is not None else own_skill_terms(resume))
 
 
 def score(description, title, resume, extra=None, blob=None, mine=None):
@@ -148,34 +184,49 @@ def score(description, title, resume, extra=None, blob=None, mine=None):
         return {"score": None, "matched": [], "missing": [], "note": "Only a short preview of this job – open the posting or paste the full description"}
     extra = extra if extra is not None else own_skill_terms(resume)
     blob = blob if blob is not None else resume_blob(resume)
-    asked = _terms(f"{title}\n{description}", extra)
+    asked = asked_terms(description, title, resume, extra)
     if len(asked) < 4:
         return {"score": None, "matched": [], "missing": [], "note": "The description names too few skills to score"}
-    have = [k for k in asked if (k in _RX and _RX[k].search(blob)) or (k not in _RX and k.lower() in blob.lower())]
+    have = [k for k in asked if owned(k, blob)]
     missing = [k for k in asked if k not in have]
     pct = 100 * len(have) / len(asked)
     out = {"score": round(pct), "matched": have, "missing": missing}
     job_roles = roles_in(title) - {"lead", "support"}
     mine = mine if mine is not None else my_roles(resume)
-    if job_roles and mine and not (job_roles & mine):
+    if job_roles and mine and (not (job_roles & mine) or _OTHER_FIELD.search(title)):
         out["score"] = round(pct * ROLE_FACTOR)
         out["title_mismatch"] = f"Job title ({title.strip()}) doesn't match your experience or target roles – skills alone would be {round(pct)}%"
     return out
 
 
-def stamp(jobs, resume, queries=()):
-    """Add ats_score / ats_matched / ats_missing to every job; keep the score from the previous resume as ats_prev."""
-    h, blob, extra = resume_hash(resume), resume_blob(resume), own_skill_terms(resume)
+def stamp(jobs, resume, queries=(), base=None, doc_for=None):
+    """Score every job before and after tailoring.
+
+    base: the standard resume document. doc_for(job) -> (document, ready): the tailored one and whether it is already saved.
+    ats_prev = before, ats_score = after (the names the apps read), ats_ready = the tailored resume exists,
+    ats_added = what tailoring brings in, ats_missing = asked for but nowhere on the resume, ats_dropped = on the master
+    resume but left off this document.
+    """
+    h, master, extra = resume_hash(resume), resume_blob(resume), own_skill_terms(resume)
     mine = my_roles(resume, queries)
+    base_blob = doc_blob(base, resume) if base else master
     for j in jobs:
-        r = score(j.get("description", ""), j.get("title", ""), resume, extra, blob, mine)
-        if j.get("ats_hash") and j.get("ats_hash") != h and j.get("ats_score") is not None:
-            j["ats_prev"] = j["ats_score"]  # what this job scored against the resume before the latest change
-        j["ats_score"], j["ats_matched"], j["ats_missing"], j["ats_hash"] = r["score"], r["matched"], r["missing"], h
-        if r.get("note") or r.get("title_mismatch"):
-            j["ats_note"] = r.get("note") or r["title_mismatch"]
-        else:
-            j.pop("ats_note", None)
+        for k in ("ats_prev", "ats_added", "ats_dropped", "ats_ready", "ats_note"):
+            j.pop(k, None)
+        desc, title = j.get("description", ""), j.get("title", "")
+        before = score(desc, title, resume, extra, base_blob, mine)
+        after, ready = before, False
+        if before["score"] is not None and doc_for:
+            doc, ready = doc_for(j)
+            after = score(desc, title, resume, extra, doc_blob(doc, resume), mine)
+        j["ats_score"], j["ats_matched"], j["ats_hash"] = after["score"], after["matched"], h
+        j["ats_missing"] = [k for k in after["missing"] if not owned(k, master)]
+        if before["score"] is not None:
+            j["ats_prev"], j["ats_ready"] = before["score"], bool(ready)
+            j["ats_added"] = [k for k in after["matched"] if k not in before["matched"]]
+            j["ats_dropped"] = [k for k in after["missing"] if owned(k, master)]
+        if after.get("note") or after.get("title_mismatch"):
+            j["ats_note"] = after.get("note") or after["title_mismatch"]
     return h
 
 

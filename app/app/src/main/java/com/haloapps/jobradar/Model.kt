@@ -42,14 +42,17 @@ data class Job(
     @SerialName("also_in") val alsoIn: List<String> = emptyList(),
     // "remote", "hybrid" or "onsite", decided by the engine (engine/util.py work_mode)
     @SerialName("work_mode") val workModeRaw: String = "",
-    // ATS keyword match of the full description against the resume (engine/ats.py); ats_prev = before the last resume change
+    // ATS keyword match of the full description against the resume (engine/ats.py): ats_prev = standard resume, ats_score = tailored (expected while ats_ready is false)
     @SerialName("ats_score") val atsScore: Int? = null,
     @SerialName("ats_prev") val atsPrev: Int? = null,
     @SerialName("ats_matched") val atsMatched: List<String> = emptyList(),
     @SerialName("ats_missing") val atsMissing: List<String> = emptyList(),
+    @SerialName("ats_ready") val atsReady: Boolean = false,
+    @SerialName("ats_added") val atsAdded: List<String> = emptyList(),
+    @SerialName("ats_dropped") val atsDropped: List<String> = emptyList(),
     @SerialName("ats_note") val atsNote: String? = null,
 ) {
-    val atsChanged: Boolean get() = atsPrev != null && atsScore != null && atsPrev != atsScore
+    val atsBoth: Boolean get() = atsPrev != null && atsScore != null
     /** Remote / hybrid / on-site; jobs saved before the engine started deciding fall back to the remote flag. */
     val workMode: String get() = workModeRaw.ifBlank { if (remote) "remote" else "onsite" }
 
