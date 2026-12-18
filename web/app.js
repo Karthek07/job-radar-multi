@@ -508,6 +508,7 @@ function JobList({ jobs, statuses, sel, setSel, counts, onAdd, file, loading, re
               ${j.closed ? html`<span class="tag closed" title=${j.closed}>Posting closed</span>` : null}
               ${cross.hidden.has(j.id) ? html`<span class="tag other-profile">In ${names[cross.owner[j.id]] || cross.owner[j.id]}</span>` : null}
               ${newIds.has(j.id) ? html`<span class="tag new">New</span>` : null}
+              ${j.reposted ? html`<span class="tag" title="The job site re-listed it; the age shown is from when it first appeared">Reposted</span>` : null}
               ${j.manual ? html`<span class="tag">Added by you</span>` : null}
               ${j.resume_pdf ? html`<span class="tag ready">${j.tailor_method === "claude" ? "AI resume" : j.tailor_method === "edited" ? "Your edits" : "Resume ready"}</span>` : null}
               <span class=${"tag mode mode-" + workMode(j)}>${MODE_LABEL[workMode(j)]}</span>

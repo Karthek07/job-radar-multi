@@ -85,6 +85,23 @@ def dedupe_key(j):
     return f"{canon_company(j['company'])}|{title}"
 
 
+def _when(v):
+    try:
+        d = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def earliest(*values):
+    """The oldest of several ISO dates (blanks and bad values ignored); '' when there are none."""
+    ok = [v for v in values if v and _when(v)]
+    return min(ok, key=_when) if ok else ""
+
+
+SEEN_DAYS = 240  # how long the engine remembers a job it has seen, so a re-listed job never looks new
+
+
 def file_hash(path):
     try:
         return hashlib.sha1(open(path, "rb").read()).hexdigest()[:12]
@@ -103,6 +120,7 @@ def merge_into(best, j):
              (sources.SOURCE_RANK.get(cur["source"], 5), -len(cur["description"]))
     winner, loser = (j, cur) if better else (cur, j)
     winner["also_on"] = [s for s in dict.fromkeys(cur.get("also_on", []) + j.get("also_on", []) + [loser["source"]]) if s != winner["source"]]
+    winner["posted"] = earliest(winner.get("posted"), loser.get("posted"))
     if not winner.get("salary") and loser.get("salary"):
         winner["salary"] = loser["salary"]
     if len(loser["description"]) > len(winner["description"]):
@@ -299,6 +317,19 @@ def main(argv=None):
         raw, report = sources.fetch_all(cfg, cache, run_state)
     print(f"fetched {len(raw)} raw postings")
 
+    # ---- job boards re-list old jobs with a fresh date: use the earliest date this job was ever seen or posted
+    seen = load(os.path.join(DATA, "seen.json"), {})
+    for j in raw:
+        k = dedupe_key(j)
+        orig = earliest(j.get("posted"), seen.get(k))
+        if orig and orig != j.get("posted"):
+            if j.get("posted") and _when(j["posted"]) - _when(orig) > timedelta(days=3):
+                j["reposted"] = j["posted"]
+            j["posted"] = orig
+        seen[k] = earliest(seen.get(k), j.get("posted"), started)
+    seen_cut = now - timedelta(days=SEEN_DAYS)
+    seen = {k: v for k, v in seen.items() if _when(v) and _when(v) > seen_cut}
+
     best = {}
     kept = 0
     for j in raw:
@@ -323,14 +354,16 @@ def main(argv=None):
         rec = {
             "id": jid, "title": j["title"], "company": j["company"], "location": j["location"], "country": j.get("country", ""),
             "remote": j.get("remote", False), "url": j["url"], "apply_url": j.get("apply_url") or j["url"], "source": j["source"],
-            "also_on": j.get("also_on", []), "posted": j.get("posted") or old.get("posted", ""),
-            "first_seen": old.get("first_seen", started), "last_seen": started,
+            "also_on": j.get("also_on", []), "posted": earliest(j.get("posted"), old.get("posted")),
+            "first_seen": earliest(old.get("first_seen"), seen.get(k)) or started, "last_seen": started,
             "score": j["score"], "reasons": j["reasons"], "matched": j["matched"], "salary": j.get("salary", ""),
             # keep the full text fetched from the posting page; a later search only brings the job board's teaser again
             "description": max(j["description"][:liveness.MAX_DESC], old.get("description", ""), key=len),
         }
         if j.get("manual") or old.get("manual"):
             rec["manual"] = True
+        if j.get("reposted"):
+            rec["reposted"] = j["reposted"]
         for f in ("description_from", "resume_pdf", "resume_docx", "headline", "summary", "cover_letter", "keywords_missing", "keywords_matched",
                   "tailor_method", "fit_notes", "profile_hash", "prep"):
             if f in old:
@@ -557,6 +590,8 @@ def main(argv=None):
     save(os.path.join(DATA, "jobs.json"), {"updated": started, "count": len(jobs), "new_this_run": new_count,
                                            "profile_hash": profile_hash, "jobs": jobs})
     save(os.path.join(DATA, "ats_cache.json"), cache)
+    if not args.requests_only:
+        save(os.path.join(DATA, "seen.json"), dict(sorted(seen.items())))
     save(os.path.join(DATA, "run_state.json"), run_state)
     save(os.path.join(DATA, "geocache.json"), geocache())
     # ---- usage per month (admin usage page) and search history (coverage dashboard)

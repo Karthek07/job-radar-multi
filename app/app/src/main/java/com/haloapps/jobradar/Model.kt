@@ -47,6 +47,7 @@ data class Job(
     @SerialName("ats_prev") val atsPrev: Int? = null,
     @SerialName("ats_matched") val atsMatched: List<String> = emptyList(),
     @SerialName("ats_missing") val atsMissing: List<String> = emptyList(),
+    val reposted: String? = null,
     @SerialName("ats_ready") val atsReady: Boolean = false,
     @SerialName("ats_added") val atsAdded: List<String> = emptyList(),
     @SerialName("ats_dropped") val atsDropped: List<String> = emptyList(),

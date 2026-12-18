@@ -315,6 +315,7 @@ fun JobCard(job: Job, entry: StatusEntry?, appliedBefore: List<Applied>, otherPr
                     }
                     if (otherProfile != null) SuggestionChip(onClick = onOpen, label = { Text("In $otherProfile", fontSize = 12.sp) })
                     if (job.manual) SuggestionChip(onClick = onOpen, label = { Text("Added by you", fontSize = 12.sp) })
+                    if (job.reposted != null) SuggestionChip(onClick = onOpen, label = { Text("Reposted", fontSize = 12.sp) })
                     if (job.tailored) SuggestionChip(onClick = onOpen, label = { Text(if (job.tailorMethod == "claude") "AI resume ready" else "Resume ready", fontSize = 12.sp) })
                     SuggestionChip(onClick = onOpen, label = {
                         Text(when (job.workMode) { "remote" -> "Remote"; "hybrid" -> "Hybrid"; else -> "On-site" }, fontSize = 12.sp)
