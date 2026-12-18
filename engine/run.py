@@ -544,40 +544,6 @@ def main(argv=None):
         except OSError:
             pass
 
-    # ---- resumes tailored earlier but not sent yet (no AI): rebuild the ones written from an older profile,
-    #      and bring back asked-for skills the tailoring had left off
-    topped = rebuilt = 0
-    role_ids = {e["id"] for e in resume["experience"]}
-    for j in merged.values():
-        if not j.get("resume_pdf") or j.get("tailor_method") == "edited" or status_of.get(j["id"]) in ("applied", "interview", "offer", "rejected"):
-            continue
-        stem = os.path.join(RES_DIR, j["id"])
-        t = load(stem + ".json", None)
-        if not t:
-            continue
-        lost_role = {e.get("id") for e in t.get("experience", [])} - role_ids  # that job would be missing from the PDF
-        outdated = bool(lost_role) or (j.get("profile_hash") != profile_hash and j.get("tailor_method") == "keyword")
-        new = tailor(dict(j), resume, cfg, use_claude=False) if outdated else tailor_mod.cover_asked_skills(json.loads(json.dumps(t)), j, resume)
-        if new == t:
-            continue
-        try:
-            render.to_pdf(new, resume, stem + ".pdf")
-            render.to_docx(new, resume, stem + ".docx")
-        except Exception as e:
-            print(f"  top-up render failed: {e!r}")
-            continue
-        save(stem + ".json", new)
-        if outdated:
-            j.update(headline=new["headline"], summary=new["summary"], cover_letter=new["cover_letter"], tailor_method=new["method"], profile_hash=profile_hash)
-            j.pop("fit_notes", None)
-            rebuilt += 1
-        else:
-            topped += 1
-    if rebuilt:
-        print(f"{rebuilt} tailored resumes rebuilt from the current profile")
-    if topped:
-        print(f"asked-for skills brought back on {topped} tailored resumes")
-
     # ---- ATS match of every job, before (standard resume) and after tailoring, read from the documents themselves
     def doc_for(j):
         t = load(os.path.join(RES_DIR, j["id"] + ".json"), None) if j.get("resume_pdf") else None
