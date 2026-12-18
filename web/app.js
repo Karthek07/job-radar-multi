@@ -2,7 +2,7 @@ import { html, render, useState, useEffect, useMemo, useRef, useCallback } from 
 import gh from "./backend.js";
 import { resumePdf, fileName } from "./pdf.js";
 import { BOARD_GROUPS } from "./boards.js";
-import { PIPE, LABEL, scoreColor, clone, lines, commas, age, ageHours, store, restore, copy, Ring, ago, nextRun, clock, RadarPulse, safeUrl , workMode, WORK_MODES, MODE_LABEL, postedAt, POSTED, postedWithin, dayLabel } from "./ui.js";
+import { PIPE, LABEL, scoreColor, clone, lines, commas, age, ageHours, store, restore, copy, Ring, ago, nextRun, clock, RadarPulse, safeUrl , FitRing, workMode, WORK_MODES, MODE_LABEL, postedAt, POSTED, postedWithin, dayLabel } from "./ui.js";
 import { Landing } from "./landing.js";
 import { Home, Tracker, Documents, Insights, PlanPage, AdminPage } from "./pages.js";
 import { Coverage, UsagePage } from "./dash.js";
@@ -476,7 +476,7 @@ function JobList({ jobs, statuses, sel, setSel, counts, onAdd, file, loading, re
           aria-pressed=${modes.includes(m)} onClick=${() => toggleMode(m)}>${l} <b>${byMode[m]}</b></button>`)}</span>
         <button class="chip" aria-pressed=${f.ready} onClick=${() => toggle("ready")}>Resume ready</button>
         <button class="chip" aria-pressed=${!!f.fresh} onClick=${() => toggle("fresh")} title="Hide jobs at companies you've applied to before">New companies only</button>
-        <button class="chip" aria-pressed=${f.newest} onClick=${() => toggle("newest")}>${f.newest ? "Newest first, by day" : "Best match first"}</button>
+        <button class="chip" aria-pressed=${f.newest} onClick=${() => toggle("newest")}>${f.newest ? "Newest first, by day" : "Best job fit first"}</button>
         <button class="chip" aria-pressed=${!!f.ats} onClick=${() => toggle("ats")} title="Sort by how many of the job's keywords are on your resume">Highest ATS first</button>
       </div>
       <div class="chips posted" role="group" aria-label="Posted">
@@ -492,14 +492,16 @@ function JobList({ jobs, statuses, sel, setSel, counts, onAdd, file, loading, re
       <span>${peek ? `Showing ${hiddenN} ${hiddenN === 1 ? "job" : "jobs"} at companies that belong to your other profiles.` : `${hiddenN} ${hiddenN === 1 ? "job is" : "jobs are"} hidden: ${hiddenN === 1 ? "its company belongs" : "their companies belong"} to another profile (No overlap is on).`}</span>
       <button class="btn small" onClick=${() => setPeek(!peek)}>${peek ? "Hide them" : "Show them"}</button></div>` : null}
     ${tab === "applied" ? html`<${Stats} statuses=${statuses} />` : null}
+    <div class="scorekey"><b>Job fit</b> = how well the job matches what you're looking for. <b>ATS score</b> = how many of its skills are on your resume. <b>Current</b> = your standard resume, <b>Tailored</b> = the resume made for that job.</div>
     <div class="joblist">
       ${list.length === 0 ? html`<div class="empty">${jobs.length === 0 ? "No jobs yet. Your first search takes 10–15 minutes after your resume is read; tap Refresh then. You can also start one from Settings → Run a search now." : tab === "applied" ? "Jobs you apply to show up here so you can track interviews and offers." : "Nothing matches these filters."}</div>` :
         list.map((j, i) => html`${byDay && (i === 0 || dayLabel(list[i - 1]) !== dayLabel(j)) ? html`<div class="dayhead">
             ${dayLabel(j)} <span>${list.filter((x) => dayLabel(x) === dayLabel(j)).length}</span></div>` : null}<button class="jobrow" aria-current=${sel === j.id ? "true" : null} onClick=${() => setSel(j.id)}>
-          <${Ring} score=${j.score} />
+          <${FitRing} score=${j.score} />
           <div>
             <div class="t">${j.title}</div>
             <div class="m">${j.company}${j.location ? `, ${j.location}` : ""}</div>
+            <${AtsLine} j=${j} />
             <div class="tags">
               ${PIPE.includes(st(j)) ? html`<span class=${"tag st-" + st(j)}>${LABEL[st(j)]}</span>` : null}
               <${AppliedTag} list=${cross.applied[j.id]} names=${names} />
@@ -507,7 +509,6 @@ function JobList({ jobs, statuses, sel, setSel, counts, onAdd, file, loading, re
               ${cross.hidden.has(j.id) ? html`<span class="tag other-profile">In ${names[cross.owner[j.id]] || cross.owner[j.id]}</span>` : null}
               ${newIds.has(j.id) ? html`<span class="tag new">New</span>` : null}
               ${j.manual ? html`<span class="tag">Added by you</span>` : null}
-              <${AtsTag} j=${j} />
               ${j.resume_pdf ? html`<span class="tag ready">${j.tailor_method === "claude" ? "AI resume" : j.tailor_method === "edited" ? "Your edits" : "Resume ready"}</span>` : null}
               <span class=${"tag mode mode-" + workMode(j)}>${MODE_LABEL[workMode(j)]}</span>
               ${j.salary ? html`<span class="tag">${j.salary}</span>` : null}
@@ -533,6 +534,17 @@ function Stats({ statuses }) {
 
 function atsClass(n) { return n == null ? "" : n >= 80 ? " good" : n >= 60 ? " ok" : " low"; }
 
+/** The job card's ATS line: current (standard resume) and tailored. */
+function AtsLine({ j }) {
+  const n = j.ats_score;
+  if (n == null) return html`<div class="atsline none">ATS score: <span>not scored – ${(j.ats_note || "").startsWith("Only a short") ? "open the job and paste the full description" : "too few skills in the description"}</span></div>`;
+  const cur = j.ats_prev ?? n;
+  const off = (j.ats_note || "").startsWith("Job title");
+  return html`<div class="atsline" title="How many of the skills this job asks for are on your resume">
+    <div>ATS score – Current: <b class=${atsClass(cur).trim()}>${cur}%</b> · Tailored: <b class=${atsClass(n).trim()}>${n}%</b></div>
+    ${off ? html`<div class="sub">Lower because the title isn't a role you've held</div>` : null}</div>`;
+}
+
 function AtsTag({ j }) {
   if (j.ats_score == null) return null;
   const both = j.ats_prev != null;
@@ -542,10 +554,10 @@ function AtsTag({ j }) {
 function AtsBlock({ job }) {
   const n = job.ats_score;
   const both = job.ats_prev != null;
-  return html`<div class="block ats-block"><h3>ATS match</h3>
+  return html`<div class="block ats-block"><h3>ATS score</h3>
     ${n == null ? html`<p class="hint">${job.ats_note || "Not scored yet. It's worked out in the next search."}</p>` : html`
       <div class="ats-now"><span class=${"ats-big" + atsClass(n)}>${n}%</span>
-        <span>${both ? html`<b>Before:</b> ${job.ats_prev}% with your standard resume<br /><b>After:</b> ${n}% ${job.ats_ready ? "with your resume tailored to this job" : "expected once tailored"}` : html`of the skills and tools this job's description names are on your resume`}</span></div>
+        <span>${both ? html`<b>Current:</b> ${job.ats_prev}% (your standard resume)<br /><b>Tailored:</b> ${n}% ${job.ats_ready ? "(resume made for this job)" : "(once you press Tailor now)"}` : html`of the skills and tools this job's description names are on your resume`}</span></div>
       ${both && !job.ats_ready ? html`<p class="hint warn">Not tailored yet: applying now sends your standard resume (${job.ats_prev}%). Press Tailor now first.</p>` : null}
       ${job.ats_added?.length ? html`<p><b>Added by tailoring</b> (${job.ats_added.length}):<br />${job.ats_added.map((k) => html`<span class="kw">+ ${k}</span>`)}</p>` : null}
       ${job.ats_dropped?.length ? html`<p><b>In your profile, but not on this version</b> (${job.ats_dropped.length}):<br />${job.ats_dropped.map((k) => html`<span class="kw miss">${k}</span>`)}</p>` : null}

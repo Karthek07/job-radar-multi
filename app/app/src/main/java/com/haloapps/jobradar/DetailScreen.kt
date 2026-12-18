@@ -125,13 +125,13 @@ fun DetailScreen(vm: MainVM, job: Job, modifier: Modifier, onBack: () -> Unit, o
                 }
             }
 
-            Section("ATS match") {
+            Section("ATS score") {
                 val a = job.atsScore
                 if (a == null) Text(job.atsNote ?: "Not scored yet. It's worked out in the next search.", style = MaterialTheme.typography.bodyMedium)
                 else {
                     Text("$a%", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
                         color = if (a >= 80) Color(0xFF1B8A5A) else if (a >= 60) Color(0xFF0F4C5C) else Color(0xFFB7791F))
-                    Text(if (job.atsBoth) "Before: ${job.atsPrev}% with your standard resume\nAfter: $a% " + (if (job.atsReady) "with your resume tailored to this job" else "expected once tailored")
+                    Text(if (job.atsBoth) "Current: ${job.atsPrev}% (your standard resume)\nTailored: $a% " + (if (job.atsReady) "(resume made for this job)" else "(once you tap Tailor now)")
                         else "of the skills and tools this job's description names are on your resume",
                         style = MaterialTheme.typography.bodyMedium)
                     job.atsNote?.let { Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = Color(0xFFB54708), modifier = Modifier.padding(top = 4.dp)) }

@@ -59,6 +59,15 @@ export async function copy(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
 }
 
+/** Plain word for a 0–100 score, so a number never has to be decoded. */
+export const fitWord = (s) => (s >= 80 ? "Strong" : s >= 65 ? "Good" : s >= 50 ? "Fair" : "Weak");
+
+/** The job-fit ring with its name and a word under it. */
+export function FitRing({ score }) {
+  return html`<div class="fitring" title="Job fit: title, level, years asked, location and how recent the job is"><${Ring} score=${score} />
+    <small>Job fit</small><b style=${`color:${scoreColor(score)}`}>${fitWord(score)}</b></div>`;
+}
+
 export function Ring({ score, big }) {
   return html`<div class=${"ring" + (big ? " big" : "")} style=${`--p:${score};--c:${scoreColor(score)}`} aria-label=${`Match score ${score} of 100`}><span>${score}</span></div>`;
 }

@@ -175,7 +175,7 @@ fun JobsScreen(vm: MainVM, modifier: Modifier, onOpen: (String) -> Unit, onAdd: 
                 FilterChip(selected = mOnsite, onClick = { mOnsite = !mOnsite }, label = { Text("On-site ${byMode["onsite"] ?: 0}") })
                 FilterChip(selected = ready, onClick = { ready = !ready }, label = { Text("Resume ready") })
                 FilterChip(selected = freshOnly, onClick = { freshOnly = !freshOnly }, label = { Text("New companies only") })
-                FilterChip(selected = newest, onClick = { newest = !newest }, label = { Text(if (newest) "Newest first" else "Best match first") })
+                FilterChip(selected = newest, onClick = { newest = !newest }, label = { Text(if (newest) "Newest first" else "Best job fit first") })
             }
             if (tab != 2) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -256,6 +256,28 @@ fun PipelineStats(vm: MainVM, all: List<Job>) {
     )
 }
 
+fun fitWord(s: Int) = if (s >= 80) "Strong" else if (s >= 65) "Good" else if (s >= 50) "Fair" else "Weak"
+
+/** The card's ATS line: current (standard resume) and tailored. */
+@Composable
+fun AtsLine(job: Job) {
+    val a = job.atsScore
+    val grey = MaterialTheme.colorScheme.onSurfaceVariant
+    if (a == null) {
+        Text("ATS score: not scored – " + if (job.atsNote.orEmpty().startsWith("Only a short")) "open the job and paste the full description" else "too few skills in the description",
+            fontSize = 13.sp, color = grey, modifier = Modifier.padding(top = 4.dp))
+        return
+    }
+    val cur = job.atsPrev ?: a
+    fun col(s: Int) = if (s >= 80) Color(0xFF1B8A5A) else if (s >= 60) Color(0xFF0F4C5C) else Color(0xFFB7791F)
+    val b = { s: Int -> androidx.compose.ui.text.SpanStyle(color = col(s), fontWeight = FontWeight.Bold) }
+    Text(androidx.compose.ui.text.buildAnnotatedString {
+        append("ATS score – Current: "); withStyle(b(cur)) { append("$cur%") }
+        append(" · Tailored: "); withStyle(b(a)) { append("$a%") }
+    }, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+    if (job.atsNote.orEmpty().startsWith("Job title")) Text("Lower because the title isn't a role you've held", fontSize = 12.sp, color = grey)
+}
+
 @Composable
 fun ScoreBadge(score: Int, size: Int = 44) {
     Box(Modifier.size(size.dp).background(scoreColor(score), CircleShape), contentAlignment = Alignment.Center) {
@@ -268,12 +290,17 @@ fun JobCard(job: Job, entry: StatusEntry?, appliedBefore: List<Applied>, otherPr
     val status = entry?.status
     Card(Modifier.fillMaxWidth().clickable { onOpen() }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
-            ScoreBadge(job.score)
-            Spacer(Modifier.width(12.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(52.dp)) {
+                ScoreBadge(job.score)
+                Text("Job fit", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                Text(fitWord(job.score), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = scoreColor(job.score))
+            }
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(job.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("${job.company} · ${job.location}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                AtsLine(job)
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (status in Status.PIPELINE) SuggestionChip(onClick = onOpen, label = {
                         Text(Status.label(status) + " · " + java.text.SimpleDateFormat("MMM d", java.util.Locale.CANADA).format(java.util.Date(entry!!.at)),
@@ -287,12 +314,6 @@ fun JobCard(job: Job, entry: StatusEntry?, appliedBefore: List<Applied>, otherPr
                     }
                     if (otherProfile != null) SuggestionChip(onClick = onOpen, label = { Text("In $otherProfile", fontSize = 12.sp) })
                     if (job.manual) SuggestionChip(onClick = onOpen, label = { Text("Added by you", fontSize = 12.sp) })
-                    job.atsScore?.let { a ->
-                        SuggestionChip(onClick = onOpen, label = {
-                            Text(if (job.atsBoth) "ATS ${job.atsPrev}% → $a%" else "ATS $a%", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                color = if (a >= 80) Color(0xFF1B8A5A) else if (a >= 60) Color(0xFF0F4C5C) else Color(0xFFB7791F))
-                        })
-                    }
                     if (job.tailored) SuggestionChip(onClick = onOpen, label = { Text(if (job.tailorMethod == "claude") "AI resume ready" else "Resume ready", fontSize = 12.sp) })
                     SuggestionChip(onClick = onOpen, label = {
                         Text(when (job.workMode) { "remote" -> "Remote"; "hybrid" -> "Hybrid"; else -> "On-site" }, fontSize = 12.sp)
